@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Estrategia · en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* La misma mesa de noche que «Mesa Solana»: fondo casi negro, paneles, cifras en mono. Lo único que se mueve es el precio. */
+:root{--bg:#06080c;--panel:#0b0f15;--panel2:#10161f;--line:#1b2430;--line2:#263241;--ink:#e6ebf2;--ink2:#9aa6b6;--mut:#5d6a7c;--gain:#35d488;--loss:#ff5a5f;--gold:#ffcf4a;--a1:#4ea8ff;--a4:#a77bff;--a5:#2fe0c2;
+  --f-disp:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-disp);-webkit-font-smoothing:antialiased;padding:0 14px 40px;max-width:1080px;margin-inline:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+a{color:inherit}button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.gan{color:var(--gain)}.per{color:var(--loss)}.mut{color:var(--mut)}.ink2{color:var(--ink2)}
+
+/* cabecera */
+header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 78%,transparent);padding:14px 0 12px;display:flex;align-items:center;gap:12px}
+header h1{font:700 21px/1.1 var(--f-disp);margin:0;letter-spacing:-.01em;flex:1}
+header h1 small{display:block;font:500 12.5px/1.3 var(--f-disp);color:var(--ink2);margin-top:3px;letter-spacing:0}
+.vivo{display:flex;align-items:center;gap:7px;font:500 12.5px var(--f-mono);color:var(--ink2);border:1px solid var(--line2);border-radius:999px;padding:6px 11px;white-space:nowrap}
+.vivo i{width:8px;height:8px;border-radius:50%;background:var(--gain);box-shadow:0 0 0 0 rgba(53,212,136,.6);animation:late 1.6s infinite}
+.vivo.caido i{background:var(--loss);animation:none}
+@keyframes late{70%{box-shadow:0 0 0 8px rgba(53,212,136,0)}100%{box-shadow:0 0 0 0 rgba(53,212,136,0)}}
+
+/* los tres niveles */
+.niveles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+.niv{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;min-width:0}
+.niv h2{font:600 13px var(--f-disp);margin:0 0 6px;color:var(--ink2);display:flex;justify-content:space-between;gap:6px}
+.niv h2 span{font:500 11.5px var(--f-mono);color:var(--mut)}
+.niv .pnl{font:700 25px/1.05 var(--f-mono);letter-spacing:-.02em}
+.niv .pnl small{font:500 12px var(--f-mono);color:var(--mut);margin-left:3px}
+.niv p{margin:7px 0 0;font:500 12px/1.4 var(--f-mono);color:var(--ink2)}
+@media(max-width:560px){.niveles{grid-template-columns:1fr;gap:8px}.niv{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:2px 10px;padding:10px 13px}.niv h2{display:block;margin:0;font-size:15px;color:var(--ink)}.niv h2 span{display:block;margin-top:2px}.niv .pnl{font-size:21px;text-align:right}.niv p{grid-column:1/-1;margin:2px 0 0;text-align:right}}
+
+h3{font:600 12.5px var(--f-disp);color:var(--ink2);margin:20px 2px 9px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h3 span{font:500 12px var(--f-mono);color:var(--mut);text-align:right}
+
+/* el gráfico grande */
+#detalle{background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:13px 13px 10px;margin-bottom:6px}
+#detalle[hidden]{display:none}
+.dcab{display:flex;align-items:flex-start;gap:10px}
+.dcab b{font:700 19px/1.15 var(--f-disp);overflow-wrap:anywhere}
+.dcab .cierra{margin-left:auto;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;min-width:44px;min-height:40px;cursor:pointer}
+.dsub{font:500 12.5px/1.5 var(--f-mono);color:var(--ink2);margin:4px 0 8px}
+.dsub a{text-decoration:underline;text-underline-offset:3px;margin-right:12px}
+#lienzo{width:100%;height:260px;display:block;touch-action:pan-y}
+.dpie{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 12.5px var(--f-mono);color:var(--ink2);margin-top:8px}
+.dpie b{color:var(--ink);font-weight:700}
+
+/* las fichas en vivo */
+.fichas{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:9px}
+.ficha{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:4px 10px;align-items:center;text-align:left;cursor:pointer;width:100%}
+.ficha:hover{border-color:var(--line2)}.ficha[aria-pressed=true]{border-color:var(--a1);background:var(--panel2)}
+.ficha.dentro{border-color:rgba(255,207,74,.55)}
+.ficha .nom{font:700 15.5px/1.2 var(--f-disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficha .nom small{font:500 11.5px var(--f-mono);color:var(--mut);margin-left:6px}
+.ficha .est{font:500 12.5px/1.35 var(--f-mono);color:var(--ink2);min-height:17px}
+.ficha .est .et{display:inline-block;border-radius:6px;padding:1px 6px;margin-right:5px;font-weight:700;font-size:11.5px}
+.et.fino{background:rgba(53,212,136,.16);color:var(--gain)}.et.medio{background:rgba(78,168,255,.16);color:var(--a1)}.et.ancho{background:rgba(167,123,255,.18);color:var(--a4)}.et.no{background:rgba(93,106,124,.2);color:var(--ink2)}.et.lee{background:rgba(255,207,74,.14);color:var(--gold)}
+.ficha canvas{width:112px;height:44px;grid-row:1/3;grid-column:2}
+.ficha .pr{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font:500 12px var(--f-mono);color:var(--mut);border-top:1px solid var(--line);padding-top:6px;margin-top:3px}
+.ficha .pr b{font-weight:700}
+.vacio{border:1px dashed var(--line2);border-radius:14px;padding:18px;color:var(--ink2);font-size:14px}
+
+/* las últimas */
+.tabla{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:70vh}
+table{width:100%;border-collapse:collapse;font:500 12.5px var(--f-mono)}
+th{position:sticky;top:0;background:var(--panel2);text-align:left;font:600 11.5px var(--f-disp);color:var(--ink2);padding:8px 9px;white-space:nowrap}
+td{padding:9px;border-top:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right}tr.fila{cursor:pointer}tr.fila:hover td{background:var(--panel2)}
+td .tok{font:600 13.5px var(--f-disp);color:var(--ink)}td.hueco{white-space:normal;line-height:1.5}
+@media(max-width:520px){th:nth-child(4),td:nth-child(4):not(.hueco),th:nth-child(6),td:nth-child(6){display:none}td,th{padding:9px 7px}}
+.filtros{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.filtros button{background:var(--panel);border:1px solid var(--line2);border-radius:999px;padding:7px 12px;min-height:38px;font:500 12.5px var(--f-disp);color:var(--ink2);cursor:pointer}
+.filtros button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+footer{margin-top:22px;font:500 12px/1.6 var(--f-mono);color:var(--mut)}
+footer a{text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Estrategia en vivo<small id="sub">fino · medio · ancho · en papel</small></h1>
+  <div class="vivo" id="vivo" role="status"><i></i><span id="vivot">conectando</span></div>
+</header>
+
+<section class="niveles" id="niveles" aria-label="Resultado por nivel"></section>
+
+<section id="detalle" hidden aria-live="off">
+  <div class="dcab"><b id="dnom"></b><button class="cierra" id="dcierra" aria-label="Cerrar el gráfico">✕</button></div>
+  <div class="dsub" id="dsub"></div>
+  <canvas id="lienzo" aria-label="Precio del token segundo a segundo"></canvas>
+  <div class="dpie" id="dpie"></div>
+</section>
+
+<h3>Ahora mismo <span id="ahoran"></span></h3>
+<section class="fichas" id="fichas"></section>
+
+<h3>Lo último que ha decidido <span id="ultn"></span></h3>
+<div class="filtros" id="filtros" role="group" aria-label="Qué enseñar"></div>
+<div class="tabla"><table><thead><tr><th>Hora</th><th>Token</th><th>Nivel</th><th>Señales</th><th class="n">Resultado</th><th class="n">Decide</th></tr></thead><tbody id="ult"></tbody></table></div>
+
+<footer id="pie"></footer>
+
+<script>
+(() => {
+const $ = (i) => document.getElementById(i);
+const fN = (x, d = 0) => Number(x).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const sg = (x, d = 3) => (x >= 0 ? "+" : "−") + fN(Math.abs(x), d);
+const hora = (t) => new Date(t).toLocaleTimeString("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
+const mmss = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+// del precio que graba el server (wSOL/tokens) al precio de verdad (con los 17,58 SOL que la piscina guarda aparte)
+const VOC = 17.584505289, RS0 = 85 - VOC; const verdad = (pct) => ((VOC + Math.sqrt(VOC * VOC + 4 * 85 * RS0 * Math.max(1 + pct / 100, 0))) / 170) ** 2;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+
+let D = null, sel = null, curva = { mint: null, pts: [], pos: null, t0: 0, cerrada: false }, ultOk = 0, filtro = "ops", DENTRO = 296;
+const NOMBRE = { fino: "Fino", medio: "Medio", ancho: "Ancho" };
+
+// ── un trazo de precio en un lienzo pequeño ──
+function chispa(cv, sp, pos) { const r = devicePixelRatio || 1, w = cv.clientWidth || 112, h = cv.clientHeight || 44; if (cv.width !== w * r) { cv.width = w * r; cv.height = h * r; } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  if (!sp || sp.length < 2) return; const ys = sp.map(q => Math.log(verdad(q[1]))); let a = Math.min(0, ...ys), b = Math.max(0, ...ys); if (b - a < 0.05) { a -= 0.03; b += 0.03; } const t0 = sp[0][0], t1 = sp[sp.length - 1][0] || 1;
+  const X = (t) => 2 + (w - 4) * (t - t0) / Math.max(1, t1 - t0), Y = (y) => h - 3 - (h - 6) * (y - a) / (b - a);
+  g.strokeStyle = css("--line2"); g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(w, Y(0)); g.stroke(); g.setLineDash([]);
+  if (pos && pos.te != null) { const x0 = X(Math.max(t0, pos.te)), x1 = X(Math.min(t1, pos.tx != null ? pos.tx : t1)); g.fillStyle = "rgba(255,207,74,.13)"; g.fillRect(x0, 0, Math.max(1, x1 - x0), h); }
+  const sube = ys[ys.length - 1] >= 0; g.strokeStyle = sube ? css("--gain") : css("--loss"); g.lineWidth = 1.6; g.lineJoin = "round"; g.beginPath(); sp.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(X(t1), Y(ys[ys.length - 1]), 2.4, 0, 7); g.fill(); }
+
+// ── el gráfico grande, segundo a segundo ──
+function grande() { const cv = $("lienzo"), r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const P = curva.pts; g.font = "500 11px " + css("--f-mono"); if (P.length < 2) { g.fillStyle = css("--mut"); g.fillText("esperando el precio…", 10, 22); return; }
+  const mi = 44, md = 8, ms = 10, mb = 22; const t1 = Math.max(P[P.length - 1][0], 60), ys = P.map(q => Math.log(verdad(q[1]))); let a = Math.min(-0.05, ...ys), b = Math.max(0.05, ...ys); const pad = (b - a) * 0.08; a -= pad; b += pad;
+  const X = (t) => mi + (w - mi - md) * t / t1, Y = (y) => ms + (h - ms - mb) * (1 - (y - a) / (b - a));
+  // rejilla: múltiplos del precio de migrar
+  g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle"; const marcas = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50, 100].filter(m => Math.log(m) > a && Math.log(m) < b); const paso = Math.max(1, Math.ceil(marcas.length / 6));
+  marcas.forEach((m, i) => { if (m !== 1 && i % paso) return; const y = Y(Math.log(m)); g.strokeStyle = m === 1 ? css("--line2") : css("--line"); g.setLineDash(m === 1 ? [4, 4] : []); g.beginPath(); g.moveTo(mi, y); g.lineTo(w - md, y); g.stroke(); g.fillStyle = css("--mut"); g.fillText("×" + fN(m, m < 1 ? 2 : m < 10 && m % 1 ? 1 : 0), mi - 6, y); }); g.setLineDash([]);
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; const pt = t1 <= 120 ? 30 : t1 <= 600 ? 60 : t1 <= 1800 ? 300 : 600; for (let t = 0; t <= t1; t += pt) { g.fillStyle = css("--mut"); g.fillText(mmss(t), X(t), h - 6); }
+  // la operación: dentro, en dorado
+  const pos = curva.pos; if (pos && pos.te != null) { const xa = X(pos.te), xb = X(pos.tx != null ? pos.tx : Math.min(t1, pos.te + DENTRO)); g.fillStyle = "rgba(255,207,74,.10)"; g.fillRect(xa, ms, Math.max(1, xb - xa), h - ms - mb);
+    g.strokeStyle = css("--gold"); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(xa, ms); g.lineTo(xa, h - mb); if (pos.tx != null) { g.moveTo(xb, ms); g.lineTo(xb, h - mb); } g.stroke(); g.setLineDash([]);
+    g.fillStyle = css("--gold"); g.textAlign = "left"; g.fillText("compra", xa + 4, ms + 10); if (pos.tx != null) { g.textAlign = "right"; g.fillText("venta", xb - 4, ms + 10); } }
+  const gr = g.createLinearGradient(0, ms, 0, h - mb), sube = ys[ys.length - 1] >= 0, col = sube ? css("--gain") : css("--loss"); gr.addColorStop(0, sube ? "rgba(53,212,136,.22)" : "rgba(255,90,95,.20)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+  g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.lineTo(X(P[P.length - 1][0]), h - mb); g.lineTo(X(P[0][0]), h - mb); g.closePath(); g.fillStyle = gr; g.fill();
+  g.strokeStyle = col; g.lineWidth = 1.8; g.lineJoin = "round"; g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  const ux = X(P[P.length - 1][0]), uy = Y(ys[ys.length - 1]); g.fillStyle = col; g.beginPath(); g.arc(ux, uy, 3.4, 0, 7); g.fill(); if (!curva.cerrada) { g.globalAlpha = .25; g.beginPath(); g.arc(ux, uy, 7, 0, 7); g.fill(); g.globalAlpha = 1; } }
+
+// ── qué decir de cada token ──
+function estadoTxt(t) { const p = t.pos, edad = (D.ahora - t.t0) / 1000;
+  if (p && !p.hecho) { const q = p.tx != null ? 0 : DENTRO - (edad - p.te); return { et: p.nivel, cls: p.nivel, txt: "dentro · " + (t.va != null ? sg(t.va) + " SOL · " : "") + (q > 0 ? "sale en " + mmss(q) : "saliendo") , va: t.va }; }
+  if (p && p.hecho) return { et: p.nivel, cls: p.nivel, txt: "cerrada " + (p.pnl != null ? sg(p.pnl) + " SOL" : ""), va: p.pnl };
+  if (t.estado === "espera" || t.estado === "leyendo" || t.estado === "reintento") return { et: "leyendo", cls: "lee", txt: "leyendo su curva" };
+  if (t.estado === "sin leer") return { et: "sin leer", cls: "no", txt: "sin señal previa, no se lee" };
+  if (t.estado === "decidido") { if (t.no && t.no.startsWith("normas_")) return { et: "no entra", cls: "no", txt: "normas " + t.no.slice(7).replace(/\+/g, ", ") }; return { et: "no entra", cls: "no", txt: ({ sin_senal: "pasa las normas, sin señal", precio_parado: "precio parado al migrar", curva_cortada: "curva demasiado larga", curva_sin_migracion: "curva sin terminar", tarde: "decidió tarde", no_pumpswap: "no es de PumpSwap" })[t.no] || String(t.no || "").replace(/_/g, " ") }; }
+  if (t.estado === "sin curva" || t.estado === "error") return { et: "sin curva", cls: "no", txt: "no se pudo leer su curva" };
+  return { et: "grabando", cls: "no", txt: t.veto ? String(t.veto) : "solo se graba" }; }
+const senales = (t) => (t.creador ? "C" : "·") + (t.historia ? "H" : "·") + (t.puesto != null && t.puesto >= 80 ? "W" : "·") + (t.puesto != null ? " " + t.puesto : "");
+
+function pintaNiveles() { const c = $("niveles"); c.textContent = ""; for (const k of ["fino", "medio", "ancho"]) { const a = D.niveles[k]; const d = el("div", "niv"); const h = el("h2", null, NOMBRE[k]); h.append(el("span", null, a.n + " compras")); const p = el("div", "pnl num " + (!a.n ? "mut" : a.pnl >= 0 ? "gan" : "per"), sg(a.pnl)); p.append(el("small", null, "SOL"));
+    d.append(h, p, el("p", null, a.n ? fN(100 * a.gan / a.n) + " % ganadas · " + sg(100 * a.pnl / (a.n * D.sol), 1) + " % por compra" : "aún ninguna cerrada")); c.append(d); } }
+const fichasEl = new Map();
+function pintaFichas() { const c = $("fichas"); const L = D.tokens.slice().sort((a, b) => ((b.pos && !b.pos.hecho) - (a.pos && !a.pos.hecho)) || b.t0 - a.t0); const vivos = new Set(L.map(t => t.mint));
+  for (const [m, e] of fichasEl) if (!vivos.has(m)) { e.remove(); fichasEl.delete(m); }
+  $("ahoran").textContent = L.length + " grabando · " + L.filter(t => t.pos && !t.pos.hecho).length + " dentro";
+  if (!L.length) { if (!c.querySelector(".vacio")) { c.textContent = ""; c.append(el("div", "vacio", "Ahora no hay ningún token grabándose. En cuanto migre uno aparece aquí.")); } return; } const v = c.querySelector(".vacio"); if (v) v.remove();
+  L.forEach((t, i) => { let b = fichasEl.get(t.mint); if (!b) { b = el("button", "ficha"); b.type = "button"; b.append(el("div", "nom"), document.createElement("canvas"), el("div", "est"), el("div", "pr")); b.addEventListener("click", () => elige(t.mint)); fichasEl.set(t.mint, b); }
+    if (c.children[i] !== b) c.insertBefore(b, c.children[i] || null);
+    const e = estadoTxt(t), edad = (D.ahora - t.t0) / 1000, x = verdad(t.p); b.classList.toggle("dentro", !!(t.pos && !t.pos.hecho)); b.setAttribute("aria-pressed", String(sel === t.mint));
+    const nom = b.children[0]; nom.textContent = t.sym || t.mint.slice(0, 6); nom.append(el("small", null, mmss(edad)));
+    const est = b.children[2]; est.textContent = ""; est.append(el("span", "et " + e.cls, e.et), document.createTextNode(e.txt)); if (e.va != null) est.classList.toggle("gan", e.va >= 0), est.classList.toggle("per", e.va < 0); else est.classList.remove("gan", "per");
+    const pr = b.children[3]; pr.textContent = ""; const a = el("span", null, "precio "); a.append(el("b", x >= 1 ? "gan" : "per", "×" + fN(x, 2))); pr.append(a, el("span", null, "señales " + senales(t)));
+    chispa(b.children[1], t.sp, t.pos); }); }
+function pintaUltimas() { const c = $("ult"); const L = D.ultimas.filter(o => filtro === "todo" || (filtro === "ops" ? o.pnl != null : filtro === "pasan" ? o.pasa : true)); $("ultn").textContent = L.length + " de " + D.ultimas.length; c.textContent = "";
+  if (!L.length) { const tr = el("tr"); const td = el("td", "mut hueco", filtro === "ops" ? "Aún no ha cerrado ninguna operación. Entran unas 30 al día." : "Nada todavía."); td.colSpan = 6; tr.append(td); c.append(tr); return; }
+  for (const o of L.slice(0, 200)) { const tr = el("tr", "fila"); tr.tabIndex = 0; const ir = () => elige(o.mint); tr.addEventListener("click", ir); tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ir(); });
+    const tk = el("td"); tk.append(el("span", "tok", o.sym || o.mint.slice(0, 6))); const nv = el("td"); if (o.nivel) nv.append(el("span", "et " + o.nivel, o.nivel)); else nv.textContent = "–";
+    const rs = el("td", "n"); if (o.pnl != null) { rs.textContent = sg(o.pnl) + " SOL"; rs.classList.add(o.pnl >= 0 ? "gan" : "per"); } else { rs.textContent = String(o.no || "").startsWith("normas_") ? "normas " + o.no.slice(7).replace(/\+/g, ", ") : String(o.no || "").replace(/_/g, " "); rs.classList.add("mut"); }
+    tr.append(el("td", "ink2", hora(o.t)), tk, nv, el("td", "ink2", senales(o)), rs, el("td", "n mut", o.tDec != null ? fN(o.tDec, 0) + " s" : "–")); c.append(tr); } }
+function pintaPie() { const h = D.horas; $("sub").textContent = "en papel · " + fN(D.sol, D.sol % 1 ? 2 : 0) + " SOL por compra · vende a los " + D.dentro + " s · lleva " + fN(h, 1) + " h";
+  const p = $("pie"); p.textContent = ""; p.append(document.createTextNode("Vistos " + fN(D.vistos) + " · curvas leídas " + fN(D.leidas) + " · pasan las normas " + fN(D.pasan) + " · decide a los " + (D.tDecMed != null ? fN(D.tDecMed, 0) + " s" : "–") + " de migrar · Helius: " + fN(D.creditos) + " créditos en curvas (≈ " + fN(D.creditosDia) + " al día) · lee " + (D.leeTodas ? "todas las curvas" : "solo las que tienen señal") + ". "));
+  p.append(el("br"), document.createTextNode("C creador ≥ 2 % · H historia caliente · W buena cartera, y su puesto de 100. El precio es el de verdad, en veces el de migrar. No manda órdenes: son cuentas. ")); const a = el("a", null, "panel"); a.href = "/"; p.append(a); }
+
+function pintaDetalle() { const d = $("detalle"); if (!sel) { d.hidden = true; return; } d.hidden = false; const t = D && D.tokens.find(x => x.mint === sel), o = D && D.ultimas.find(x => x.mint === sel);
+  $("dnom").textContent = (t && t.sym) || (o && o.sym) || sel.slice(0, 8); const s = $("dsub"); s.textContent = ""; for (const [n, u] of [["GMGN", "https://gmgn.ai/sol/token/" + sel], ["pump.fun", "https://pump.fun/coin/" + sel], ["GeckoTerminal", "https://www.geckoterminal.com/solana/tokens/" + sel]]) { const a = el("a", null, n); a.href = u; a.target = "_blank"; a.rel = "noopener"; s.append(a); }
+  const pie = $("dpie"); pie.textContent = ""; const pon = (k, v, cl) => { const sp = el("span", null, k + " "); sp.append(el("b", cl || null, v)); pie.append(sp); };
+  const P = curva.pts; if (P.length) { const x = verdad(P[P.length - 1][1]); pon("precio", "×" + fN(x, 3), x >= 1 ? "gan" : "per"); pon("máximo", "×" + fN(Math.max(...P.map(q => verdad(q[1]))), 2)); pon("edad", mmss(P[P.length - 1][0])); }
+  if (t) { const e = estadoTxt(t); pon("estado", e.et + " · " + e.txt, e.va != null ? (e.va >= 0 ? "gan" : "per") : null); pon("señales", senales(t)); if (t.crePct != null) pon("creador", fN(t.crePct, 1) + " %"); if (t.historia && t.con) pon("historia con", t.con); }
+  else if (o) { pon("resultado", o.pnl != null ? sg(o.pnl) + " SOL" : String(o.no || "").replace(/_/g, " "), o.pnl != null ? (o.pnl >= 0 ? "gan" : "per") : null); pon("señales", senales(o)); }
+  if (curva.cerrada) pon("", "cámara cerrada: curva resumida", "mut"); grande(); }
+function elige(m) { sel = sel === m ? null : m; curva = { mint: sel, pts: [], pos: null, t0: 0, cerrada: false }; pintaDetalle(); if (D) pintaFichas(); if (sel) { pideCurva(); $("detalle").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); } }
+$("dcierra").addEventListener("click", () => elige(sel));
+for (const [k, n] of [["ops", "Operaciones"], ["pasan", "Pasan las normas"], ["todo", "Todos"]]) { const b = el("button", null, n); b.type = "button"; b.setAttribute("aria-pressed", String(k === filtro)); b.addEventListener("click", () => { filtro = k; for (const x of $("filtros").children) x.setAttribute("aria-pressed", String(x === b)); if (D) pintaUltimas(); }); $("filtros").append(b); }
+
+// ── pedir al server: la lista cada segundo; la curva del elegido, solo los puntos nuevos ──
+let pidiendo = false, pidiendoC = false, vuelta = 0;
+async function pide() { if (pidiendo || document.hidden) return; pidiendo = true;
+  try { const r = await fetch("/estrategia/vivo", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); D = await r.json(); DENTRO = D.dentro; ultOk = Date.now(); pintaFichas(); if (vuelta++ % 5 === 0) { pintaNiveles(); pintaUltimas(); pintaPie(); } if (sel) pintaDetalle(); } catch (e) {} finally { pidiendo = false; } }
+async function pideCurva() { if (!sel || pidiendoC || document.hidden || curva.cerrada) return; pidiendoC = true; const m = sel;
+  try { const desde = curva.pts.length ? curva.pts[curva.pts.length - 1][0] : -1; const r = await fetch("/estrategia/curva?mint=" + encodeURIComponent(m) + "&desde=" + desde, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); const j = await r.json(); if (m !== sel) return;
+    if (j.puntos && j.puntos.length) { if (j.cerrada) curva.pts = j.puntos; else { for (const q of j.puntos) { const u = curva.pts[curva.pts.length - 1]; if (u && u[0] === q[0]) u[1] = q[1]; else curva.pts.push(q); } } } curva.pos = j.pos || null; curva.cerrada = !!j.cerrada; pintaDetalle(); } catch (e) {} finally { pidiendoC = false; } }
+setInterval(() => { pide(); pideCurva(); const s = (Date.now() - ultOk) / 1000, v = $("vivo"); const caido = !ultOk || s > 6; v.classList.toggle("caido", caido); $("vivot").textContent = !ultOk ? "conectando" : caido ? "sin señal " + mmss(s) : "en vivo"; }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { pide(); pideCurva(); } }); addEventListener("resize", () => { if (D) { pintaFichas(); grande(); } });
+pide();
+})();
+</script>
+</body>
+</html>
