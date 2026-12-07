@@ -91,7 +91,7 @@ export function crea(op = {}) {
     for (const x of filas) if ((d.firma && x.sig === d.firma) || (x.lado === -1 && x.sol > 20 && x.rs != null && x.rs < 1)) x.lado = 2;   // 2 = la migración (igual que el rescate)
     const ras = rasgos(filas, creacionBt, tMig, d.creador || null);
     if (!ras) return { estado: "sin compras", n, creditos, ms: Date.now() - t0, sitio };
-    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, sitio, creacionBt };
+    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, sitio, creacionBt, filas: d.conFilas ? filas : undefined };   // [7-dic] conFilas: la estrategia «fino · medio · ancho» necesita las filas (normas y carteras)
   }
   function bombea() {
     while (S.activas < LECTORES && cola.length) { const it = cola.shift(); S.enCola = cola.length; S.activas++;

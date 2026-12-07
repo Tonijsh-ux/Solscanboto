@@ -1,5 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 //  EL SERVER DE SOLANA, LISTO PARA REAL · fase 3 · 5-oct-2026
+//  [7-dic] + LA ESTRATEGIA «FINO · MEDIO · ANCHO», EN PAPEL (estrategia.js; bloque ESTR antes de guardaP; Tony: «lo tienes que programar tú»): pasa las 16 normas
+//    y tiene alguna señal (creador ≥ 2 %, historia caliente, buena cartera); vende todo a los 296 s. Lee la curva de bonos al migrar (curva_migra.js, conFilas).
+//    [SOLESTR], [SOLESTRSALUD], /estrategia. Y LA DE ANTES, APAGADA (el motor del 1er lote, el 2º lote, F1, el 3er lote, el cazador y la copia de la cartera
+//    de verdad): ESTRATEGIA_VIEJA=1 la vuelve a encender. La grabación, los vetos de ballenas/bundles y el rescate NO cambian; para el rescate cuenta como
+//    «operado» el token en que entra la estrategia nueva.
 //  [25-oct, 20:30] + EL VETO «MALAS» EN EL 2º LOTE (y en la cartera que lo copia): vela del 1er bloque de la curva ≥ 0,42 → no entra (LOTE2_VELA_MAX; 0 = sin veto). Ver el bloque del 2º lote.
 //  [25-oct, 01:15] + EL VETO «PURO BOT» (2º lote y F1): ≤ 6 compradores, 0 ventas y ≥ 80 SOL en el bloque de creación → no entra (VETO_BOT, VETO_BOT_COMP, VETO_BOT_B0). Ver el bloque del 2º lote.
 //  [25-oct] + «F1 + ESCALERA» EN PAPEL (bloque F1 antes del 3er lote; Tony: «sí, hazlo»): solo la familia F1 de antes de migrar (vendieron ≤ 103,5 · la mayor cartera > 5,055 % ·
@@ -119,7 +124,7 @@ const PP_WS = PUMPPORTAL_API_KEY ? `wss://pumpportal.fun/api/data?api-key=${PUMP
 
 if (!HELIUS_API_KEY) { console.log("❌ falta HELIUS_API_KEY: sin ella no hay precios. Me paro."); process.exit(1); }
 // ═══ [5-oct] EL MOTOR (el del server de Pons, en motor.js: el mismo texto que corre el artefacto) ═══
-import fs from "fs"; import path from "path"; import zlib from "zlib"; import readline from "readline"; import { fileURLToPath } from "url"; import * as REAL from "./real.js"; import * as CURVAM from "./curva_migra.js"; import * as RESCATE from "./rescate.js"; import * as CURVASM from "./curvas.js"; import * as MIRA from "./mira_cartera.js"; import { piscinaCanonica } from "./piscina.js";
+import fs from "fs"; import path from "path"; import zlib from "zlib"; import readline from "readline"; import { fileURLToPath } from "url"; import * as REAL from "./real.js"; import * as CURVAM from "./curva_migra.js"; import * as RESCATE from "./rescate.js"; import * as CURVASM from "./curvas.js"; import * as MIRA from "./mira_cartera.js"; import { piscinaCanonica } from "./piscina.js"; import * as ESTRM from "./estrategia.js";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 // ═══ [12-oct] EL RESCATE DENTRO DEL SERVER y EL REGISTRO EN EL DISCO (rescate.js): todo lo que sale por consola se guarda también en el volumen ═══
 let RESC; try { RESC = RESCATE.crea({ log: (m) => console.log(m), gastoVivoDia: () => vivoDia() }); }   // el rescate usa lo que sobre del presupuesto de Helius
@@ -256,6 +261,8 @@ const REAL_L2 = REAL_COPIA.includes("lote2"), REAL_L1 = REAL_COPIA.includes("lot
 //   solo con los del corte; NUEVO/cazador/final.py). Ballenas, bundles, piscinas raras,
 //   «no es PumpSwap», sin nacimiento y ≤ 5 tenedores siguen fuera. LOTES_SIN_CORTE=0 vuelve a lo de antes (solo con el 1er lote).
 const LOTES_SIN_CORTE = process.env.LOTES_SIN_CORTE !== "0";
+// [7-dic] LA ESTRATEGIA DE ANTES (el motor del 1er lote, el 2º lote, F1, el 3er lote y el cazador), APAGADA (Tony: «lo actual, eliminarlo»). ESTRATEGIA_VIEJA=1 la vuelve a encender.
+const VIEJA = process.env.ESTRATEGIA_VIEJA === "1";
 const lotesPuede = (c) => (!!c.rec && !c.veto) || (LOTES_SIN_CORTE && (c.veto === "nosube" || c.veto === "cae") && !reglaNoEntra(c));
 const reglaNoEntra = (c) => c.reglaNo ?? (c.reglaNo = (() => { const rg = reglaDe(c); return !!(rg && rg.r.acc < 0); })());   // la regla 1 (≤ 5 tenedores) se mira después del corte
 // [23-oct] lo de cada token en el diario del panel (1er lote, 2º, 3er lote, cazador) y la gráfica con TODO lo de verdad (antes solo el 1er lote)
@@ -279,7 +286,7 @@ const recReal2 = (c) => c.recR2 || (c.recR2 = { token: c.mint, symbol: c.sym, po
 const datosReal2 = (c, t, p) => ({ lote2: true, slot: c.ultSlot ?? null, precioIni: c.precioIni, tTok: t, pDec: 1 + p / 100, precioAhora: () => { const q = c.puntos[c.puntos.length - 1]; return q ? 1 + q.p / 100 : null; } });
 function lote2VendeReal(c) { const l = c.lote2; if (!REAL_L2 || !l || l.ventaReal) return; l.ventaReal = true; const q = c.puntos[c.puntos.length - 1];
   try { REAL.encola("venta", recReal2(c), datosReal2(c, q ? q.t : (Date.now() - c.t0) / 1000, q ? q.p : 0)); } catch (e) { log(`⚠️ 2º lote de verdad (venta) ${c.sym}: ${e.message}`); } }
-function lote2Mira(c, t, p) { if (!(LOTE2_SOL > 0) || c.fin || !lotesPuede(c)) return;
+function lote2Mira(c, t, p) { if (!VIEJA || !(LOTE2_SOL > 0) || c.fin || !lotesPuede(c)) return;
   if (!c.lote2) { if (c.lote2Visto) return;
     // [24-oct] la curva se pide en cuanto está «finalized» (LOTE2_CURVA_T s) y solo si el precio a los 3 s deja entrar: a los 60 s ya está leída
     if (LOTE2_CURVA && !c.curva2 && t >= LOTE2_CURVA_T && t <= LOTE2_T + 15 && p3Ok(c)) leeCurva2(c);
@@ -334,7 +341,7 @@ const f1Puede = (c) => !!c.nac && (!c.veto || c.veto === "nosube" || c.veto === 
 const vetoF1 = (k) => { const V = P.f1Vetos || (P.f1Vetos = {}); V[k] = (V[k] || 0) + 1; };
 function f1Abre(c, t, p, cual) { const l = { te: t, pe: null, x: F1_SOL, cual }; (c.f1 || (c.f1 = { lotes: [] })).lotes.push(l); P.f1Abiertas = (P.f1Abiertas || 0) + 1;
   log(`[SOLF1] sym=${c.sym} mint=${c.mint} abre lote=${cual} t=${t.toFixed(1)} p=${(1 + p / 100).toFixed(4)} sol=${F1_SOL}`); }
-function f1Mira(c, t, p) { if (!(F1_SOL > 0) || c.fin || !f1Puede(c)) return;
+function f1Mira(c, t, p) { if (!VIEJA) return; if (!(F1_SOL > 0) || c.fin || !f1Puede(c)) return;
   if (!c.f1 && !c.f1Visto) {
     if (t < F1_T) return;
     if (!c.curva2) { if (t <= F1_T_MAX) leeCurva2(c); else { c.f1Visto = "tarde"; vetoF1("tarde"); return; } }
@@ -372,7 +379,7 @@ function f1Txt() { const V = P.f1Vetos || {}; return `F1 + escalera (${F1_SOL} S
 const LOTE3_SOL = +(process.env.LOTE3_SOL || 0), LOTE3_UMBRALES = (process.env.LOTE3_UMBRALES || "12,16,20").split(",").map(Number).filter(x => x > 0);
 const LOTE3_DESDE = +(process.env.LOTE3_DESDE || 10), LOTE3_HASTA = +(process.env.LOTE3_HASTA || 120), LOTE3_VENTANA = +(process.env.LOTE3_VENTANA || 10), LOTE3_OBJ = +(process.env.LOTE3_OBJ || 1.5), LOTE3_RELOJ = +(process.env.LOTE3_RELOJ || 270);
 function lote3Flujo(c, t) { let s = 0; for (let i = c.puntos.length - 1; i >= 0; i--) { const q = c.puntos[i]; if (q.t <= t - LOTE3_VENTANA) break; s += q.s || 0; } return s; }
-function lote3Mira(c, t, p) { if (!(LOTE3_SOL > 0) || c.fin || c.veto || !c.rec) return; const pr = 1 + p / 100; const L = c.lote3 || (c.lote3 = {}); let flujo = null;
+function lote3Mira(c, t, p) { if (!VIEJA) return; if (!(LOTE3_SOL > 0) || c.fin || c.veto || !c.rec) return; const pr = 1 + p / 100; const L = c.lote3 || (c.lote3 = {}); let flujo = null;
   for (const u of LOTE3_UMBRALES) { const l = L[u];
     if (!l) { if (t < LOTE3_DESDE || t > LOTE3_HASTA) continue; if (flujo == null) flujo = lote3Flujo(c, t); if (flujo < u) continue;
       L[u] = { te: t, pe: null, x: LOTE3_SOL, flujo: +flujo.toFixed(2), u }; P.lote3Abiertas = (P.lote3Abiertas || 0) + 1;
@@ -405,7 +412,7 @@ const CAZA_COMBOS = [   // W s · F SOL netos · ×X · hasta s · trail · G SO
   { W: 30, F: 30, X: 2, hasta: 600, trail: 0.6, G: 30, H: 1800 }, { W: 30, F: 10, X: 2, hasta: 1800, trail: 0.6, G: 30, H: 1800 },
   { W: 60, F: 30, X: 2, hasta: 1800, trail: 0.6, G: null, H: 600 }, { W: 60, F: 30, X: 2, hasta: 1800, trail: 0.4, G: 30, H: 3600 }];
 function cazaFlujo(c, t, W) { let s = 0; for (let i = c.puntos.length - 1; i >= 0; i--) { const q = c.puntos[i]; if (q.t <= t - W) break; s += q.s || 0; } return s; }
-function cazaMira(c, t, p) { if (!(CAZA_SOL > 0) || c.fin || t < 10 || !lotesPuede(c)) return; const pr = 1 + p / 100; const fl = {}; const flujo = (W) => fl[W] ?? (fl[W] = cazaFlujo(c, t, W));
+function cazaMira(c, t, p) { if (!VIEJA) return; if (!(CAZA_SOL > 0) || c.fin || t < 10 || !lotesPuede(c)) return; const pr = 1 + p / 100; const fl = {}; const flujo = (W) => fl[W] ?? (fl[W] = cazaFlujo(c, t, W));
   for (let i = 0; i < CAZA_COMBOS.length; i++) { const k = CAZA_COMBOS[i]; const l = c.caza && c.caza[i];
     if (!l) { if (t > k.hasta || pr < k.X || flujo(k.W) < k.F) continue; const L = c.caza || (c.caza = []);
       // la PRIMERA vez que se cumple: si el 2º lote aún no está dentro, esta combinación ya no entra en este token (así se probó: «confirmado por Hoy»)
@@ -454,6 +461,88 @@ P.lote2Abiertas = 0; P.lote3Abiertas = 0; P.cazaAbiertas = 0; P.f1Abiertas = 0;
   if (P.lote2Firma !== firma2) { if (P.lote2N) P.lote2Anterior = { firma: P.lote2Firma || "antes del 24-oct (100 · 120 · ×2)", hasta: Date.now(), lote2: P.lote2 || 0, lote2N: P.lote2N || 0, lote2Gan: P.lote2Gan || 0 };
     Object.assign(P, { lote2: 0, lote2N: 0, lote2Gan: 0, lote2Con1: 0, lote2Vetos: {}, lote2Firma: firma2, lote2Desde: Date.now() });
     console.log(`📊 2º lote: regla nueva → sus cuentas en papel empiezan de cero${P.lote2Anterior ? ` (las de antes: ${P.lote2Anterior.lote2N} cerradas, ${(P.lote2Anterior.lote2 >= 0 ? "+" : "") + P.lote2Anterior.lote2.toFixed(3)} SOL, quedan en P.lote2Anterior)` : ""}`); } }
+// ═══ [7-dic] LA ESTRATEGIA «FINO · MEDIO · ANCHO», EN PAPEL (estrategia.js; Tony: «lo tienes que programar tú») ═══
+//  Compra un token que PASA LAS 16 NORMAS y tiene alguna señal: creador ≥ 2 % · historia caliente (otro de la misma historia migró en los 10 min de antes)
+//  · buena cartera (puesto ≥ 80 de 100). fino = (creador o historia) y puesto ≥ 40 · medio = creador o historia · ancho = cualquiera de las tres.
+//  Todo sale de la curva de bonos leída al migrar: Helius la da «finalized» a los ~20 s, así que se decide hacia los 25-40 s (ESTR_CURVA_T, 20).
+//  Vende todo ESTR_DENTRO_S (296) s después de comprar. Las cuentas, con la piscina de verdad (lote2Opera), a ESTR_SOL (1). SOLO PAPEL: no manda órdenes.
+//  ESTR_NIVEL (ancho) = con qué nivel abre el papel (cada operación lleva apuntados sus niveles, así que con «ancho» salen las cuentas de los tres).
+//  ESTR_LEE: «todas» lee la curva de todos los tokens (≈ 50.000 créditos de Helius al día); «senales» solo la de los que tienen creador ≥ 2 % o historia
+//    caliente (≈ 6.000; entonces fino y ancho quedan aproximados: el puesto de cartera necesita todas). De serie: todas durante ESTR_TODAS_H (24) horas
+//    (Tony, 7-dic: «sin límite un día entero, y vemos el gasto») y después solo señales, hasta que se decida. ESTR=0 la apaga entera.
+//  Líneas: [SOLESTR] (una por token leído, y otra al cerrar la operación) y [SOLESTRSALUD] cada 10 min. Rutas: /estrategia y /estrategia.json.
+const ESTR_ON = process.env.ESTR !== "0";
+const ESTR_NIVEL = ["fino", "medio", "ancho"].includes(String(process.env.ESTR_NIVEL || "").trim().toLowerCase()) ? String(process.env.ESTR_NIVEL).trim().toLowerCase() : "ancho";
+const ESTR_SOL = numEnv("ESTR_SOL", 1), ESTR_DENTRO_S = numEnv("ESTR_DENTRO_S", 296), ESTR_CURVA_T = numEnv("ESTR_CURVA_T", 20), ESTR_MAX_T = numEnv("ESTR_MAX_T", 90), ESTR_TODAS_H = numEnv("ESTR_TODAS_H", 24);
+const ESTR_LEE = String(process.env.ESTR_LEE || "").trim().toLowerCase();
+const ESTR_FICHERO = process.env.ESTR_FICHERO || (fs.existsSync("/data") ? "/data/estrategia_estado.txt.gz" : "/tmp/estrategia_estado.txt.gz");
+let ESTR = null; if (ESTR_ON) { try { ESTR = ESTRM.crea({ fichero: ESTR_FICHERO, semilla: path.join(DIR, "estrategia_semilla.txt.gz"), log: (m) => console.log(m) }); } catch (e) { console.log(`⚠️ la estrategia no arranca (${e && e.message}): el server sigue grabando sin ella`); ESTR = null; } }
+const CURVAE = CURVAM.crea({ rpcUrl: RPC, topeTx: numEnv("ESTR_CURVA_TOPE", 20000), porPagina: 500, lectores: 4, maxMs: 60000 });
+const estrNuevo = () => ({ desde: Date.now(), todasDesde: Date.now(), vistos: 0, noLeidas: 0, leidas: 0, sinCurva: 0, incompletas: 0, pasan: 0, porNorma: {}, parados: 0, senales: { creador: 0, historia: 0, cartera: 0 }, sinSenal: 0, tarde: 0, abiertas: 0, creditos: 0, tDec: [],
+  niveles: { fino: { n: 0, gan: 0, pnl: 0 }, medio: { n: 0, gan: 0, pnl: 0 }, ancho: { n: 0, gan: 0, pnl: 0 } }, ultimas: [] });
+P.estr = P.estr && P.estr.niveles ? P.estr : estrNuevo(); P.estr.abiertas = 0;
+const estrTodas = () => ESTR_LEE === "todas" || (ESTR_LEE !== "senales" && ESTR_LEE !== "señales" && Date.now() - (P.estr.todasDesde || 0) < ESTR_TODAS_H * 3600e3);
+// 1) en cuanto el token pasa el veto de ballenas y bundles (se va a grabar): la historia, el creador, y a leer su curva cuando esté «finalized»
+function estrEmpieza(c) { try { estrEmpieza0(c); } catch (e) { S.errores++; log(`⚠️ estrategia (inicio) ${c.sym}: ${e && e.message}`); } }   // pase lo que pase aquí, la grabación sigue
+function estrEmpieza0(c) { if (!ESTR || c.estr || c.fin) return; const n = c.nac || {}, E = P.estr; E.vistos++;
+  let h = { caliente: false, hace: null, con: null }; try { h = ESTR.historia(c.mint, c.t0 / 1000, c.sym, c.asset && c.asset.nombre); } catch (e) { S.errores++; }
+  c.estr = { creador: (+n.creadorPct || 0) >= 1.991, hist: h, estado: "espera" };
+  if (!(estrTodas() || c.estr.creador || h.caliente)) { c.estr.estado = "sin leer"; E.noLeidas++; return; }
+  c.estr.timer = setTimeout(() => estrLee(c, 0), Math.max(0, ESTR_CURVA_T * 1000 - (Date.now() - c.t0))); }
+function estrLee(c, intento) { if (c.fin || !c.estr) return; c.estr.estado = "leyendo"; const n = c.nac || {};
+  CURVAE.lee(c.mint, { tMig: c.t0 / 1000, seg: n.seg ?? null, tope: !!n.txsCurvaTope, firma: c.firma || null, creador: c.creador || null, conFilas: true })
+    .then(r => { try { estrDecide(c, r || { estado: "error" }, intento); } catch (e) { S.errores++; c.estr.estado = "error"; log(`⚠️ estrategia ${c.sym}: ${e && e.message}`); } })
+    .catch(e => { c.estr.estado = "error"; log(`⚠️ estrategia (curva) ${c.sym}: ${e && e.message}`); }); }
+// 2) con la curva leída: las 16 normas, las señales, el nivel y, si entra, la operación en papel
+function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) return; const t = (Date.now() - c.t0) / 1000, n = c.nac || {}; E.creditos += r.creditos || 0;
+  const filas = r.filas || []; const mig = filas.find(x => x.lado === 2) || null;
+  if ((r.estado !== "ok" || !mig) && intento < 1 && t < 50 && !c.fin) { e.estado = "reintento"; e.timer = setTimeout(() => estrLee(c, intento + 1), 5000); return; }   // aún no estaba entera: una vez más
+  const base = `[SOLESTR] sym=${c.sym} mint=${c.mint} t=${t.toFixed(1)}`, cola = ` tx=${r.n ?? 0}${r.cortada ? " cortada=1" : ""} ms=${r.ms ?? "-"} creditos=${r.creditos ?? 0}`;
+  if (r.estado !== "ok") { e.estado = "sin curva"; E.sinCurva++; log(`${base} no=sin_curva estado=${r.estado}${r.err ? " err=" + String(r.err).replace(/\s+/g, "_").slice(0, 80) : ""}${cola}`); return; }
+  E.leidas++; const ts = c.t0 / 1000;
+  const x = ESTRM.rasgos(filas, { creador: c.creador || null, creacionBt: r.creacionBt, migBt: mig ? mig.bt : Math.round(ts), migSlot: mig ? mig.slot : null, top1: n.top1, top5: n.top5, nac: n.creadorPct, segNac: n.seg });
+  const r4 = ESTR.norma4(c.mint, ts, ESTRM.rellenos(filas)); const quita = ESTRM.normas(x, r4.n4); const fiable = !r.cortada && !!mig;
+  const W = fiable ? ESTRM.compradores(filas) : []; const nt = fiable ? ESTR.nota(W) : null;
+  const parado = !(c.puntos.length > 1) || Math.abs(ESTRM.serie(c.puntos, 4)[4] - 1) < 1e-9;   // el precio no se ha movido en los 4 primeros segundos: en las pruebas esos no contaban
+  const pasa = fiable && !parado && quita.length === 0; const puesto = pasa && nt ? ESTR.puesto(nt.nota) : null; if (pasa && nt) ESTR.apuntaNota(nt.nota);
+  ESTR.pendiente(c.mint, ts, W);
+  const niv = pasa ? ESTR.niveles({ creador: e.creador, historia: e.hist.caliente, puesto }) : { fino: false, medio: false, ancho: false }; const mejor = niv.fino ? "fino" : niv.medio ? "medio" : niv.ancho ? "ancho" : null;
+  Object.assign(e, { estado: "decidido", t, quita, pasa, puesto, nota: nt ? nt.nota : null, niveles: niv, mejor });
+  if (!fiable) E.incompletas++; else if (parado) E.parados++; else if (!pasa) for (const k of quita) E.porNorma[k] = (E.porNorma[k] || 0) + 1;
+  if (pasa) { E.pasan++; if (e.creador) E.senales.creador++; if (e.hist.caliente) E.senales.historia++; if (puesto != null && puesto >= 0.8) E.senales.cartera++; if (!mejor) E.sinSenal++; }
+  let no = null; if (!fiable) no = r.cortada ? "curva_cortada" : "curva_sin_migracion"; else if (parado) no = "precio_parado"; else if (!pasa) no = "normas_" + quita.join("+"); else if (!mejor) no = "sin_senal";
+  else if (!niv[ESTR_NIVEL]) no = "nivel_" + mejor; else if (c.esPumpSwap === false) no = "no_pumpswap"; else if (c.fin) no = "camara_cerrada"; else if (t > ESTR_MAX_T) { no = "tarde"; E.tarde++; }
+  const sen = `creador=${n.creadorPct ?? "-"}${e.creador ? "*" : ""} historia=${e.hist.caliente ? `si(${Math.round(e.hist.hace)}s,${String(e.hist.con || "").replace(/\s+/g, "_")})` : "no"} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} raras=${nt ? nt.raras : "-"}/${W.length}`;
+  const ras = `top1=${n.top1 ?? "-"} top5=${n.top5 ?? "-"} seg=${x.cs ?? "-"} bundle=${x.bt ?? "-"}/${x.bundle0Carteras ?? "-"} p300=${x.p300 ?? "-"} n4=${r4.k}/${r4.fr.toFixed(2)} g10=${x.g10_r ?? "-"}/${x.p10_r != null ? x.p10_r.toFixed(1) : "-"} grupo=${x.n_grupo ?? "-"}/${x.p_grupo != null ? x.p_grupo.toFixed(1) : "-"} tult=${x.t_ult ?? "-"} fin=${x.fin_top3 != null ? x.fin_top3.toFixed(1) : "-"}/${x.fin_compradores ?? "-"} g3=${x.g3_pct != null ? x.g3_pct.toFixed(1) : "-"}/${x.g3_span ?? "-"}`;
+  if (no) { log(`${base} no=${no} pasa=${pasa ? 1 : 0} ${sen} nivel=${mejor || "-"} ${ras}${cola}`); estrApunta(c, { no }); return; }
+  const q = c.puntos[c.puntos.length - 1]; e.pos = { te: t, x: ESTR_SOL, nivel: mejor, niveles: niv }; E.abiertas++; c.ops = (c.ops || 0) + 1;   // c.ops: para el rescate cuenta como «operado» (su piscina se baja entera)
+  E.tDec.push(+t.toFixed(1)); if (E.tDec.length > 300) E.tDec.shift();
+  log(`${base} abre nivel=${mejor} fino=${niv.fino ? 1 : 0} medio=${niv.medio ? 1 : 0} ancho=${niv.ancho ? 1 : 0} lote=${ESTR_SOL} p=${q ? (1 + q.p / 100).toFixed(4) : "-"} ${sen} ${ras}${cola}`); }
+function estrApunta(c, o) { const e = c.estr, E = P.estr; E.ultimas.unshift({ t: c.t0, sym: c.sym, mint: c.mint, tDec: e.t != null ? +e.t.toFixed(1) : null, nivel: e.mejor || null, pasa: !!e.pasa, quita: e.quita || [], creador: !!e.creador, historia: !!(e.hist && e.hist.caliente), puesto: e.puesto != null ? Math.round(e.puesto * 100) : null, ...o }); if (E.ultimas.length > 400) E.ultimas.length = 400; }
+// 3) la operación en papel: dentro ESTR_DENTRO_S s y fuera; se valora con la piscina de verdad, como el 2º lote
+function estrMira(c, t, p) { const l = c.estr && c.estr.pos; if (!l || c.fin) return; try { if (l.tx != null) { estrValora(c, false); return; } if (t - l.te >= ESTR_DENTRO_S) { l.tx = t; l.por = "tiempo"; estrValora(c, false); } } catch (e) { S.errores++; l.hecho = true; log(`⚠️ estrategia (operación) ${c.sym}: ${e && e.message}`); } }
+function estrValora(c, forzar) { const l = c.estr && c.estr.pos; if (!l || l.tx == null || l.hecho) return; const P0 = c.puntos; const tUlt = P0.length ? P0[P0.length - 1].t : 0; if (!forzar && tUlt < l.tx + RETRASO_S) return;
+  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; E.abiertas = Math.max(0, E.abiertas - 1);
+  for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const A = E.niveles[k]; A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }
+  estrApunta(c, { entra: +l.te.toFixed(1), dentro: Math.round(l.tx - l.te), pe: +v.pe.toFixed(4), px: +v.px.toFixed(4), pnl: +v.pnl.toFixed(4), por: l.por });
+  log(`[SOLESTR] sym=${c.sym} mint=${c.mint} cierra motivo=${l.por} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} te=${l.te.toFixed(1)} dentro=${Math.round(l.tx - l.te)}s pe=${v.pe.toFixed(4)} px=${v.px.toFixed(4)} lote=${l.x} verdad=${v.pnl.toFixed(4)}SOL acum_fino=${E.niveles.fino.pnl.toFixed(3)} acum_medio=${E.niveles.medio.pnl.toFixed(3)} acum_ancho=${E.niveles.ancho.pnl.toFixed(3)}`); }
+// 4) el token cumple 1 h (o su cámara se cierra antes): ¿fue ×4 limpio?, ¿hizo rug? → sus compradores suman en la tabla de carteras
+function estrResuelve(c) { if (!ESTR || !ESTR.E.pend.has(c.mint)) return; const X = ESTRM.serie(c.puntos, 3600); const ok = c.puntos.length > 1 && Math.abs(X[4] - 1) > 1e-9; const z = ESTRM.resuelve(X);
+  if (z.rt >= 0) ESTR.apuntaRug(c.mint, c.t0 / 1000 + z.rt); const mint = c.mint; const aplica = () => { if (!ESTR.E.pend.has(mint)) return; if (ok) ESTR.resuelto(mint, z.x4, z.rug); else ESTR.E.pend.delete(mint); };
+  const falta = c.t0 + 3600e3 - Date.now(); if (falta > 500) setTimeout(aplica, falta); else aplica(); }
+function estrCierra(c, motivo) { const e = c.estr; if (!e) return; clearTimeout(e.timer); const l = e.pos;
+  if (l && !l.hecho) { if (l.tx == null && c.puntos.length) { l.tx = Math.max(l.te + RETRASO_S, c.puntos[c.puntos.length - 1].t); l.por = /apagado/.test(motivo || "") ? "apagado" : "fin"; } estrValora(c, true); }
+  if (/apagado|no se graba|Mayhem/.test(motivo || "") || e.resuelta) return; e.resuelta = true; estrResuelve(c); }
+setInterval(() => { if (!ESTR) return; const ahora = Date.now();
+  for (const c of S.camaras.values()) { const e = c.estr; if (!e || c.fin || !c.precioIni) continue; const edad = (ahora - c.t0) / 1000;
+    try { if (e.rug == null && edad > 10 && edad <= 3700 && ESTR.E.pend.has(c.mint)) { const rt = ESTRM.rugT(ESTRM.serie(c.puntos, Math.min(3600, Math.floor(edad)))); if (rt >= 0 && rt <= edad - 3) { e.rug = rt; ESTR.apuntaRug(c.mint, c.t0 / 1000 + rt); } }
+      if (!e.resuelta && edad >= 3602) { e.resuelta = true; estrResuelve(c); } } catch (err) { S.errores++; } }
+  ESTR.caducan(ahora / 1000); }, 15000);
+setInterval(() => { if (ESTR) ESTR.guarda().catch(() => {}); }, numEnv("ESTR_GUARDA_MIN", 20) * 60e3);
+function estrTxt() { const E = P.estr, k = CURVAE.resumen(), r = ESTR ? ESTR.resumen() : null; const N = (a) => `${a.n} (${a.gan} gan.) ${a.pnl >= 0 ? "+" : ""}${a.pnl.toFixed(3)} SOL`; const td = E.tDec.slice().sort((a, b) => a - b);
+  const h = Math.max(0.05, (Date.now() - (E.desde || Date.now())) / 3600e3);
+  return !ESTR ? "estrategia apagada" : `en papel, ${ESTR_SOL} SOL, abre con «${ESTR_NIVEL}», vende a los ${ESTR_DENTRO_S} s · lee ${estrTodas() ? "TODAS las curvas" : "solo las de señal"} · lleva ${h.toFixed(1)} h: vistos ${E.vistos} · leídas ${E.leidas} (sin curva ${E.sinCurva}, incompletas ${E.incompletas}, sin leer ${E.noLeidas}) · pasan las normas ${E.pasan} (creador ${E.senales.creador}, historia ${E.senales.historia}, cartera ${E.senales.cartera}; sin señal ${E.sinSenal}) · tarde ${E.tarde} · abiertas ${E.abiertas} · FINO ${N(E.niveles.fino)} · MEDIO ${N(E.niveles.medio)} · ANCHO ${N(E.niveles.ancho)} · decide a los ${td.length ? td[Math.floor(td.length / 2)] : "-"} s (mediana) · 🧬 curvas: ${k.ok}/${k.pedidas} (${k.fallos} fallos, ${k.cortadas} cortadas), ${k.msMed ?? "-"} ms (p90 ${k.msP90 ?? "-"}), ${E.creditos} créditos (≈ ${kM(E.creditos / h * 24)} al día)${k.ultErr ? " · último error: " + k.ultErr : ""} · tabla: ${r.carteras} carteras, ${r.resueltos} tokens resueltos (${r.x4} ×4 limpios), ${r.pendientes} pendientes, de ${r.origen}`; }
+setInterval(() => { try { log(`[SOLESTRSALUD] ${estrTxt()}`); } catch (e) {} }, 10 * 60e3);
 const guardaP = () => { try { const tmp = ESTADO_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify({ ...P, ultimas: P.ultimas.slice(0, 300) })); fs.renameSync(tmp, ESTADO_FILE); } catch (e) { } };   // [12-oct] a .tmp y renombrar: con el disco lleno no se pierden las cuentas
 setInterval(guardaP, 60e3);
 
@@ -638,8 +727,8 @@ function ptxTxt(c) { return c.puntos.map(q => { const n = q.n || 0; const s = q.
 function flujoTxt(c) { if (!c.flujo || !c.flujo.length) return ""; const o = []; for (let i = 0; i < c.flujo.length; i++) { const f = c.flujo[i]; o.push(f ? `${f.s}/${f.i.toFixed(1)}/${f.o.toFixed(1)}` : "0/0/0"); } return o.join(","); }
 function punto(c, t, precio, sw) { const p = (precio / c.precioIni - 1) * 100; const ult = c.puntos[c.puntos.length - 1];
   // [11-oct] cada punto lleva también lo que pasó dentro de su segundo: n swaps, SOL neto (entra − sale), máximo y mínimo (sw = null en el latido)
-  if (ult && t - ult.t < 1) { ult.p = p; if (sw) { ult.n = (ult.n || 0) + 1; ult.s = (ult.s || 0) + (sw.s || 0); if (p > (ult.h ?? -Infinity)) ult.h = p; if (p < (ult.l ?? Infinity)) ult.l = p; } lote2Mira(c, t, p); f1Mira(c, t, p); lote3Mira(c, t, p); cazaMira(c, t, p); return; }            // como mucho un punto por segundo
-  c.puntos.push({ t, p, n: sw ? 1 : 0, s: sw ? (sw.s || 0) : 0, h: p, l: p }); alMotor(c, c.puntos.length - 1); /* [5-oct] los anteriores ya no cambian: al motor */ if (p > c.max.p) c.max = { t, p }; if (p < c.min.p) c.min = { t, p }; c.ultPrecio = precio; lote2Mira(c, t, p); f1Mira(c, t, p); lote3Mira(c, t, p); cazaMira(c, t, p); }
+  if (ult && t - ult.t < 1) { ult.p = p; if (sw) { ult.n = (ult.n || 0) + 1; ult.s = (ult.s || 0) + (sw.s || 0); if (p > (ult.h ?? -Infinity)) ult.h = p; if (p < (ult.l ?? Infinity)) ult.l = p; } lote2Mira(c, t, p); f1Mira(c, t, p); lote3Mira(c, t, p); cazaMira(c, t, p); estrMira(c, t, p); return; }            // como mucho un punto por segundo
+  c.puntos.push({ t, p, n: sw ? 1 : 0, s: sw ? (sw.s || 0) : 0, h: p, l: p }); alMotor(c, c.puntos.length - 1); /* [5-oct] los anteriores ya no cambian: al motor */ if (p > c.max.p) c.max = { t, p }; if (p < c.min.p) c.min = { t, p }; c.ultPrecio = precio; lote2Mira(c, t, p); f1Mira(c, t, p); lote3Mira(c, t, p); cazaMira(c, t, p); estrMira(c, t, p); }
 
 // ═══ [13-oct] LAS BALLENAS QUE SE COLABAN (Tony: «quitarnos las que podamos») ═══
 //  La regla de siempre (migra en ≤5 s con los 5 mayores ≥80 %) necesitaba los segundos hasta migrar, y desde el 7-oct el nacimiento no los trae en ~30 %
@@ -682,6 +771,7 @@ function decide(c) { if (c.fin || c.rec || c.veto) return; clearTimeout(c.timerN
       const graba = GRABA_VETADAS || (GRABA_MUESTRA > 0 && (S.vetadasVistas = (S.vetadasVistas || 0) + 1) % GRABA_MUESTRA === 0);
       log(`${vb.tipo === "bundle" ? "📦" : "🐋"} ${c.sym}: ${vb.txt} · no se opera${graba ? (GRABA_VETADAS ? "" : ` · se graba entera como muestra (1 de cada ${GRABA_MUESTRA})`) : " ni se graba"}`);
       if (!graba) vetoSinGrabar(c, vb); return; } }
+  estrEmpieza(c);   // [7-dic] la estrategia «fino · medio · ancho», en papel
   // [13-oct] Tony: «si desde que migra hasta que lanza la compra ha bajado un X %, que cancele». No se compra, pero se graba (para comprobar que acierta).
   //   En papel (el limpio con el plan, en los 1.768 limpios que pasan el plan): con 2 % compra 1.021 y pasa de +42,1 a +45,5 SOL; con 10 %, 1.399 y +47,4.
 //   [13-oct, 18:45] sin los vetos de hora y 6-60 s, en los 2.661 limpios: con 2 % compra 1.571 y pasa de +31,7 a +53,6 SOL.
@@ -696,6 +786,7 @@ function decide(c) { if (c.fin || c.rec || c.veto) return; clearTimeout(c.timerN
     log(`📈 ${c.sym}: ${txt} · no se compra (se graba)`); return; } }
   const rg = reglaDe(c); if (rg && rg.r.acc < 0) { c.veto = "regla " + (rg.i + 1); c.regla = rg.i + 1; P.vetadas++; const esBallena = /ballena/i.test(rg.r.nota || ""); if (esBallena) { P.porVeto = P.porVeto || {}; P.porVeto.pocos = (P.porVeto.pocos || 0) + 1; } apunta(c, { regla: rg.i + 1, nota: rg.r.nota || "no entrar", veto: rg.r.nota || "no entrar", ballena: esBallena }); log(`⛔ ${c.sym}: regla ${rg.i + 1} (${rg.r.nota || "no entrar"}) · ${n.seg ?? "?"} s · ${n.compradores ?? "?"} tenedores · 5 mayores ${n.top5 ?? "?"} % · ${horaEsp(c.t0)}h · no se opera`); return; }
   c.motor = rg ? motorDe(rg.r.cfg) : MOTOR; c.regla = rg ? rg.i + 1 : 0; apunta(c, { regla: c.regla, nota: rg ? rg.r.nota || "" : "⭐⭐" });
+  if (!VIEJA) return;   // [7-dic] el motor de antes ya no arranca: la estrategia nueva va por estrEmpieza (arriba)
   arrancaMotor(c); log(`🎛️ ${c.sym}: al motor (${rg ? "regla " + (rg.i + 1) + ": " + (rg.r.nota || "") : "⭐⭐"}) · ${n.seg != null ? n.seg + " s hasta migrar" : "?"} · ${n.compradores ?? "?"} tenedores · los 5 mayores ${n.top5 ?? "?"} % · ${horaEsp(c.t0)}h`); }
 // [5-oct] lo de papel de un token que aún no se ha cuadrado con lo real (para el cuadre de real.js)
 const CERRADAS = new Map();
@@ -884,6 +975,7 @@ function cierra(c, motivo) {
   f1Cierra(c);   // [25-oct] F1 + escalera
   lote3Cierra(c);   // [18-oct, noche] el 3er lote (al momentum)
   cazaCierra(c);   // [23-oct] el cazador
+  try { estrCierra(c, motivo); } catch (e) { log(`⚠️ estrategia (cierre) ${c.sym}: ${e.message}`); }   // [7-dic]
   { const d = DIARIO.get(c.mint); if (d) { d.puntos = resumenCurva(c.puntos); d.max = c.max ? { t: Math.round(c.max.t), p: +c.max.p.toFixed(1) } : null; d.fin = c.puntos.length ? +c.puntos[c.puntos.length - 1].p.toFixed(1) : null; } }
   clearTimeout(c.timerNac); c.fin = true; if (c.rec) { CERRADAS.set(c.mint, c); setTimeout(() => CERRADAS.delete(c.mint), 30 * 60e3); } clearTimeout(c.timerFin); if (c.hel) desuscribe(c.hel, c); S.camaras.delete(c.mint);
   if (motivo.startsWith("Mayhem")) { if (!SOLO_LOG) log(`🚫 ${c.sym}: Mayhem (supply ${Math.round((c.supply || 0) / 1e6)}M) · no se graba`); return; }
@@ -915,9 +1007,9 @@ setInterval(() => { const ahora = Date.now();
     if (MUERTO_MIN > 0 && ult && ult.p <= -95 && c.ultSwap && ahora - c.ultSwap > MUERTO_MIN * 60e3) cierra(c, `muerto (${MUERTO_MIN} min a −95 % sin swaps)`); } }, LATIDO_S * 1000);
 
 // [12-oct] lo que se gasta en Helius (estimado): WebSocket 2 créditos por cada 0,1 MB; llamadas 1 (getAsset y getTokenAccounts 10); y el rescate (contado de verdad)
-function vivoDia() { const h = Math.max(0.05, (Date.now() - S.arranque) / 3600e3); const pm = S.porMetodo || {}; let rpcC = 0; for (const [k, v] of Object.entries(pm)) rpcC += v * (k === "getAsset" || k === "getTokenAccounts" ? 10 : 1); rpcC += CURVA2.resumen().creditos;   // [24-oct] + la curva al migrar (el rescate cuenta con ella)
+function vivoDia() { const h = Math.max(0.05, (Date.now() - S.arranque) / 3600e3); const pm = S.porMetodo || {}; let rpcC = 0; for (const [k, v] of Object.entries(pm)) rpcC += v * (k === "getAsset" || k === "getTokenAccounts" ? 10 : 1); rpcC += CURVA2.resumen().creditos + CURVAE.resumen().creditos;   // [24-oct] + la curva al migrar (el rescate cuenta con ella)
   return { dia: Math.round((S.bytes / 1e5 * 2 + rpcC) / h * 24), horas: h }; }
-function creditos() { const h = Math.max(0.05, (Date.now() - S.arranque) / 3600e3); const pm = S.porMetodo || {}; let rpcC = 0; for (const [k, v] of Object.entries(pm)) rpcC += v * (k === "getAsset" || k === "getTokenAccounts" ? 10 : 1); rpcC += CURVA2.resumen().creditos;   // [24-oct] + la curva al migrar (el rescate cuenta con ella)
+function creditos() { const h = Math.max(0.05, (Date.now() - S.arranque) / 3600e3); const pm = S.porMetodo || {}; let rpcC = 0; for (const [k, v] of Object.entries(pm)) rpcC += v * (k === "getAsset" || k === "getTokenAccounts" ? 10 : 1); rpcC += CURVA2.resumen().creditos + CURVAE.resumen().creditos;   // [24-oct] + la curva al migrar (el rescate cuenta con ella)
   const ws = S.bytes / 1e5 * 2; const dia = (x) => Math.round(x / h * 24); const r = RESC.resumen(); const resc = r.ultimos7 && r.ultimos7.length ? Math.round(r.ultimos7.reduce((a, x) => a + (x.creditos || 0), 0) / r.ultimos7.length) : 0;
   const wsPor = Object.fromEntries(Object.entries(S.wsPor || {}).map(([k, v]) => [k, Math.round(v / 1e6)]));
   return { horas: +h.toFixed(1), wsDia: dia(ws), rpcDia: dia(rpcC), rescateDia: resc, rescateHoy: RESC.gastoHoy(), rescateTope: r.topeDia, mesSinRescate: Math.round((dia(ws) + dia(rpcC)) * 30.4), mes: Math.round((dia(ws) + dia(rpcC) + resc) * 30.4), wsMBPor: wsPor }; }
@@ -971,9 +1063,23 @@ const atiende = async (req, res) => {
   if (req.url.startsWith("/mapa")) { const GR = [["≤5", 3], ["6-25", 15], ["26-100", 60], ["101-150", 125], ["151-300", 225], ["301-500", 400], [">500", 750]]; const tH = {}; for (let k = 0; k < 48 && Object.keys(tH).length < 24; k++) { const t = Date.now() + k * 3.6e6, h = horaEsp(t); if (!(h in tH)) tH[h] = t; }   // [24-oct] con el cambio de hora (25-oct) en las 24 h siguientes faltaba una hora → horaEsp(undefined) → 500 y el panel «sin conexión»: ahora cada hora de 0 a 23 con su primer momento en las 48 h siguientes
     return json({ hora: horaEsp(Date.now()), grupos: GR.map(([n, ten]) => ({ n, horas: [...Array(24).keys()].map(h => { if (tH[h] == null) return 1; const rg = reglaDe({ nac: { compradores: ten, seg: 300, top5: 20 }, t0: tH[h] }); return rg ? (rg.r.acc < 0 ? 0 : 1) : 1; }) })) }); }
   if (req.url.startsWith("/real")) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(REAL.resumen())); return; }
+  if (req.url.startsWith("/estrategia.json")) return json({ ahora: Date.now(), nivel: ESTR_NIVEL, sol: ESTR_SOL, dentro: ESTR_DENTRO_S, leeTodas: estrTodas(), todasHasta: (P.estr.todasDesde || 0) + ESTR_TODAS_H * 3600e3, estr: { ...P.estr, tDec: undefined }, curvas: CURVAE.resumen(), tabla: ESTR ? ESTR.resumen() : null, viejaEncendida: VIEJA });
+  if (req.url.startsWith("/estrategia")) { const E = P.estr; const sg = (x) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(3); const hh = Math.max(0.05, (Date.now() - (E.desde || Date.now())) / 3600e3);
+    const filas = E.ultimas.slice(0, 150).map(o => `<tr><td>${new Date(o.t).toLocaleString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td><a href="https://gmgn.ai/sol/token/${o.mint}" target="_blank">${String(o.sym).replace(/[<>&]/g, "")}</a></td><td>${o.nivel || "–"}</td><td>${o.creador ? "C" : "·"}${o.historia ? "H" : "·"}${o.puesto != null && o.puesto >= 80 ? "W" : "·"} ${o.puesto ?? "–"}</td><td>${o.pnl != null ? `<b class="${o.pnl >= 0 ? "v" : "r"}">${sg(o.pnl)}</b>` : `<small>${String(o.no || "").replace(/_/g, " ")}</small>`}</td><td>${o.tDec ?? "–"}</td></tr>`).join("");
+    const caja = (k, n) => { const a = E.niveles[k]; return `<div><small>${n}</small><b class="${a.pnl >= 0 ? "v" : "r"}">${sg(a.pnl)} SOL</b><small>${a.n} compras · ${a.n ? Math.round(100 * a.gan / a.n) : 0} % ganadas · ${a.n ? (100 * a.pnl / (a.n * ESTR_SOL)).toFixed(1) : "0"} % por compra</small></div>`; };
+    res.setHeader("content-type", "text/html; charset=utf-8"); res.setHeader("cache-control", "no-store");
+    res.end(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="30"><title>Estrategia · papel</title>
+<style>body{font:15px -apple-system,system-ui,sans-serif;margin:0;padding:12px;background:#f7f6f2;color:#1d1d1b}@media (prefers-color-scheme:dark){body{background:#161615;color:#ecebe6}.c{background:#1f1f1d!important;border-color:#34332f!important}td,th{border-color:#34332f!important}}
+.c{background:#fff;border:1px solid #e6e3da;border-radius:14px;padding:12px;margin:10px 0}.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.k b{display:block;font-size:20px}.k small{display:block}.v{color:#1f7a4b}.r{color:#b3322e}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid #e6e3da;text-align:left}small{color:#888}a{color:inherit}</style></head><body>
+<h2 style="margin:4px 0">Estrategia fino · medio · ancho</h2><small>EN PAPEL: no manda órdenes. ${ESTR_SOL} SOL por compra, vende a los ${ESTR_DENTRO_S} s. Lleva ${hh.toFixed(1)} h. ${ESTR ? "" : "<b>APAGADA</b>"}</small>
+<div class="c k">${caja("fino", "Fino")}${caja("medio", "Medio")}${caja("ancho", "Ancho")}</div>
+<div class="c"><small>Tokens vistos ${E.vistos} · curvas leídas ${E.leidas} · pasan las normas ${E.pasan} · con creador ${E.senales.creador}, historia ${E.senales.historia}, buena cartera ${E.senales.cartera} · abiertas ahora ${E.abiertas}<br>Lee ${estrTodas() ? "todas las curvas" : "solo las de señal"} · Helius: ${E.creditos} créditos en curvas (≈ ${kM(E.creditos / hh * 24)} al día) · decide a los ${E.tDec.length ? E.tDec.slice().sort((a, b) => a - b)[Math.floor(E.tDec.length / 2)] : "–"} s de migrar (mediana)</small></div>
+<div class="c"><b>Los últimos</b> <small>(C creador · H historia · W buena cartera, y su puesto de 100)</small><div style="overflow-x:auto"><table><tr><th>hora</th><th>token</th><th>nivel</th><th>señales</th><th>resultado (SOL)</th><th>decide (s)</th></tr>${filas || "<tr><td colspan=6>aún ninguno</td></tr>"}</table></div></div>
+<div class="c"><small><a href="/estrategia.json">/estrategia.json</a> · <a href="/">panel</a></small></div></body></html>`); return; }
   if (req.url.startsWith("/estado")) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(estado())); return; }
   if (req.url.startsWith("/ultimas")) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(P.ultimas.slice(0, 100))); return; }
-  if ((req.url === "/" || req.url.startsWith("/?")) && PANEL_HTML) { res.setHeader("content-type", "text/html; charset=utf-8"); res.setHeader("cache-control", "no-store"); res.end(PANEL_HTML); return; }
+  if ((req.url === "/" || req.url.startsWith("/?")) && PANEL_HTML) { res.setHeader("content-type", "text/html; charset=utf-8"); res.setHeader("cache-control", "no-store"); res.end(VIEJA ? PANEL_HTML : PANEL_HTML.replace(/<body[^>]*>/i, (m) => m + `<div style="font:15px system-ui;padding:10px 14px;margin:8px;border:1px solid #c9c4b4;border-radius:12px">Estrategia nueva «fino · medio · ancho», en papel: <a href="/estrategia"><b>ver cómo va</b></a>. La de antes está apagada: lo de abajo ya no se mueve.</div>`)); return; }
   // el panel viejo (se refresca solo cada 15 s): en "/viejo", o en "/" si falta panel.html
   const e = estado(), u = S.solUsd || 0, d = (x) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(3) + " SOL" + (u ? ` <small>(${x >= 0 ? "+" : "−"}$${Math.abs(x * u).toFixed(0)})</small>` : "");
   const filas = P.ultimas.slice(0, 40).map(o => `<tr><td>${new Date(o.t).toLocaleTimeString("es-ES", { timeZone: "Europe/Madrid" })}</td><td><a href="https://dexscreener.com/solana/${o.mint}" target="_blank">${o.sym}</a></td><td>${o.motivo}</td><td>${o.lotes}</td><td>${o.pnl}%</td><td class="${o.real >= 0 ? "v" : "r"}">${o.real >= 0 ? "+" : ""}${o.real.toFixed(4)}</td></tr>`).join("");
@@ -1008,9 +1114,11 @@ process.on("unhandledRejection", (e) => { S.errores++; log(`⚠️ error sin atr
 log(`🟣 SOLANA EN PAPEL · ${PLAN ? "PLAN «" + PLAN.nombre + "»: " + PLAN.reglas.length + " reglas (" + PLAN.reglas.filter(r => r.acc < 0).length + " de no entrar) · si ninguna encaja" : "sin plan"}, motor de Pons con ${JSON.stringify(ESTRATEGIA) === JSON.stringify(ESTRELLA2) ? "⭐⭐" : "ESTRATEGIA " + JSON.stringify(ESTRATEGIA)} · veto de ballenas ${VETO_BALLENA ? `sí (la de siempre, sin segundos, salto ×${VETO_SALTO} a los 3 s, una cartera con todo o ≤5 tenedores${VETO_BUNDLE ? "; y los bundles" : "; los bundles NO"}; ${GRABA_VETADAS ? "se graban igual" : `no se graban, salvo 1 de cada ${GRABA_MUESTRA}`})` : "NO"} · no compra si a los 3 s ya cae ${NO_COMPRA_SI_CAE != null ? `un ${NO_COMPRA_SI_CAE} % o más (de verdad, desde el precio de migrar; se graba igual)` : "NO (compra siempre)"} · ${NO_COMPRA_SI_NO_SUBE != null ? `no compra si a los 3 s no ha subido al menos un ${NO_COMPRA_SI_NO_SUBE} % (se graba igual)` : "compra aunque no suba a los 3 s"} · lote ${LOTE_SOL} SOL · 2º lote ${LOTE2_SOL > 0 ? `${LOTE2_SOL} SOL a los ${LOTE2_T} s si entran ≥ ${LOTE2_ENTRA} SOL con ≤ ${LOTE2_SWAPS} swaps, sale al ×${LOTE2_OBJ} o a los ${LOTE2_RELOJ} s (papel)${LOTES_SIN_CORTE ? "; también en los que no compra el 1er lote por el precio a los 3 s" : ""}` : "apagado"} · 3er lote ${LOTE3_SOL > 0 ? `${LOTE3_SOL} SOL al momentum: en [${LOTE3_DESDE}-${LOTE3_HASTA}] s cuando entran ≥ ${LOTE3_UMBRALES.join("/")} SOL netos en ${LOTE3_VENTANA} s (un lote por umbral), sale al ×${LOTE3_OBJ} o a los ${LOTE3_RELOJ} s (papel)` : "apagado"} · 🎯 cazador ${CAZA_SOL > 0 ? `${CAZA_SOL} SOL en ${CAZA_COMBOS.length} mini-lotes de ${+(CAZA_SOL / CAZA_COMBOS.length).toFixed(4)}, solo con el 2º lote ya dentro: ×${CAZA_COMBOS[0].X} y SOL netos entrando (${[...new Set(CAZA_COMBOS.map(k => k.F + " en " + k.W + " s"))].join(" / ")}), sale con −${Math.round(CAZA_COMBOS[0].trail * 100)} % desde el máximo, ventas de ${CAZA_COMBOS[0].G} SOL en 30 s o a los ${[...new Set(CAZA_COMBOS.map(k => k.H / 60))].join("/")} min (papel)` : "apagado"} · espera del nacimiento ${NAC_ESPERA_S} s · cuentas DE VERDAD: precio con ${RESERVA_OCULTA} SOL apartados, comisión de PumpSwap por tramo, orden ${RETRASO_S} s tarde, ${TX_SOL} SOL por transacción · cuentas en ${ESTADO_FILE}${P.cerradas ? ` (sigue: ${P.cerradas} cerradas, real ${P.real.toFixed(3)} SOL)` : ""}`);
 log(`🟣 GRABADOR DE SOLANA · solo graba (no opera) · cámara ${CAMARA_MIN} min · latido ${LATIDO_S} s · muerto a los ${MUERTO_MIN} min · hasta ${WS_MAX} conexiones de Helius con ${MAX_SUBS_WS} suscripciones cada una · nacimiento por ${PUMP_API ? "pump.fun (y Helius si falla)" : "HELIUS (tenedores al migrar, concentración y edad)"} · precio ${MODO_WS ? "por WebSocket, swap a swap" : `leyendo la piscina cada ${POLL_S} s (getMultipleAccounts)`}`);
 log(RESC.arranqueTxt());
-await REAL.init({ log, papelDe, papel2De, lote2: REAL_L2 && LOTE2_SOL > 0 });
-if (LOTE2_SOL > 0) log(`🥈 ${lote2Txt()}`);   // [24-oct]
-if (F1_SOL > 0) log(`🧬 ${f1Txt()}`);   // [25-oct]
+await REAL.init({ log, papelDe, papel2De, lote2: VIEJA && REAL_L2 && LOTE2_SOL > 0 });
+log(`🎯 ESTRATEGIA «fino · medio · ancho»: ${estrTxt()}`);   // [7-dic]
+log(VIEJA ? "⚠️ ESTRATEGIA_VIEJA=1: el motor de antes, el 2º lote, F1, el 3er lote y el cazador están ENCENDIDOS" : "🧹 la estrategia de antes (motor del 1er lote, 2º lote, F1, 3er lote y cazador) está APAGADA: ni papel ni órdenes");
+if (VIEJA && LOTE2_SOL > 0) log(`🥈 ${lote2Txt()}`);   // [24-oct]
+if (VIEJA && F1_SOL > 0) log(`🧬 ${f1Txt()}`);   // [25-oct]
 if (REAL_COPIA.includes("lote1") && REAL_L2) log(`⚠️ REAL_COPIA=${REAL_COPIA.join(",")}: la cartera de verdad copia solo el 2º lote (los dos a la vez se pisarían: la venta vende todo el token)`);
 // [19-oct] UNA VEZ: las líneas que Railway cortó (más de 81.920 caracteres: [SOLREC] de los tokens más movidos) se vuelven a sacar por la consola, en
 //   trozos [PARTE … ts=<hora original>], leyéndolas del registro del disco (rescate/registro/AAAA-MM-DD.log[.gz]). Se hace una vez (marca
@@ -1047,6 +1155,6 @@ if (MODO_WS) heliusNueva(); abrePumpPortal();
 //   (ventas del cierre), se esperan hasta 15 s.
 let APAGANDO = false;
 process.on("SIGTERM", () => { if (APAGANDO) return; APAGANDO = true; const n = S.camaras.size;
-  for (const c of [...S.camaras.values()]) { try { cierra(c, "apagado"); } catch (e) {} } try { guardaP(); } catch (e) {} try { CURVAS.cierra(); } catch (e) {}
+  for (const c of [...S.camaras.values()]) { try { cierra(c, "apagado"); } catch (e) {} } try { guardaP(); } catch (e) {} try { CURVAS.cierra(); } catch (e) {} let estrOk = !ESTR; if (ESTR) ESTR.guarda().catch(() => {}).then(() => { estrOk = true; });   // [7-dic] la tabla de carteras, al disco
   log(`🛑 apagando (SIGTERM): ${n} cámaras cerradas y guardadas${REAL.ocupado() ? " · espero a las órdenes reales en marcha (máx 15 s)" : ""}`);
-  const hasta = Date.now() + 15000; const sal = () => { if (!REAL.ocupado() || Date.now() > hasta) { try { RESC.cierra(); } catch (e) {} setTimeout(() => process.exit(0), 300); } else setTimeout(sal, 250); }; setTimeout(sal, 500); });   // [12-oct] la cola del rescate se guarda: al volver, los cortados se rehacen
+  const hasta = Date.now() + 15000; const sal = () => { if ((!REAL.ocupado() && estrOk) || Date.now() > hasta) { try { RESC.cierra(); } catch (e) {} setTimeout(() => process.exit(0), 300); } else setTimeout(sal, 250); }; setTimeout(sal, 500); });   // [12-oct] la cola del rescate se guarda: al volver, los cortados se rehacen
