@@ -28,6 +28,16 @@ header h1 small{display:block;font:500 12.5px/1.3 var(--f-disp);color:var(--ink2
 .vivo.caido i{background:var(--loss);animation:none}
 @keyframes late{70%{box-shadow:0 0 0 8px rgba(53,212,136,0)}100%{box-shadow:0 0 0 0 rgba(53,212,136,0)}}
 
+/* la cartera de verdad, al lado del papel */
+.real{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin:0 0 14px}
+.real h2{font:600 13px var(--f-disp);margin:0 0 8px;color:var(--ink2);display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.real h2 span{font:500 11.5px var(--f-mono);color:var(--mut)}
+.real .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.real .cifras div{min-width:0}.real .cifras b{display:block;font:700 19px/1.1 var(--f-mono);letter-spacing:-.02em}
+.real .cifras small{font:500 11px var(--f-mono);color:var(--mut)}
+.real p{margin:8px 0 0;font:500 12px/1.45 var(--f-mono);color:var(--ink2)}
+.real ul{list-style:none;margin:8px 0 0;padding:0;font:500 12px/1.6 var(--f-mono);color:var(--ink2)}
+.real li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:3px 0}
 /* los tres niveles */
 .niveles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}
 .niv{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;min-width:0}
@@ -90,6 +100,8 @@ footer a{text-decoration:underline;text-underline-offset:3px}
 </header>
 
 <section class="niveles" id="niveles" aria-label="Resultado por nivel"></section>
+
+<section class="real" id="real" hidden aria-label="La cartera de verdad"></section>
 
 <section id="detalle" hidden aria-live="off">
   <div class="dcab"><b id="dnom"></b><button class="cierra" id="dcierra" aria-label="Cerrar el gráfico">✕</button></div>
@@ -160,6 +172,13 @@ function estadoTxt(t) { const p = t.pos, edad = (D.ahora - t.t0) / 1000;
   return { et: "grabando", cls: "no", txt: t.veto ? String(t.veto) : "solo se graba" }; }
 const senales = (t) => (t.creador ? "C" : "·") + (t.historia ? "H" : "·") + (t.puesto != null && t.puesto >= 80 ? "W" : "·") + (t.puesto != null ? " " + t.puesto : "");
 
+function pintaReal() { const c = $("real"), r = D.real; if (!r) { c.hidden = true; return; } c.hidden = false; c.textContent = "";
+  const h = el("h2", null, "Cartera de verdad · sigue «" + (NOMBRE[r.nivel] || r.nivel) + "»"); h.append(el("span", null, (r.armado ? "ARMADA" : "desarmada") + (r.simulado ? " · simulada" : "") + " · " + (r.cartera || "") + " · saldo " + (r.saldo != null ? fN(r.saldo, 3) : "?") + " SOL · lote " + r.lote));
+  const g = el("div", "cifras"), dif = r.real - r.modelo; const caja = (v, t, cls) => { const d = el("div"); d.append(el("b", "num " + cls, v), el("small", null, t)); return d; };
+  g.append(caja(sg(r.real, 4), "real · " + r.n + (r.n === 1 ? " compra" : " compras"), !r.n ? "mut" : r.real >= 0 ? "gan" : "per"), caja(sg(r.modelo, 4), "el papel al mismo lote", !r.n ? "mut" : r.modelo >= 0 ? "gan" : "per"), caja(sg(dif, 4), "diferencia" + (r.metido > 0 ? " · " + sg(100 * dif / r.metido, 1) + " %" : ""), !r.n ? "mut" : dif >= 0 ? "gan" : "per"));
+  c.append(h, g); const falta = r.saldo != null && r.saldo < r.lote + r.reserva;
+  c.append(el("p", null, (r.armado ? "" : "No compra hasta que la armes en el panel" + (r.motivo ? " (" + r.motivo + ")" : "") + ". ") + (falta ? "El saldo no llega para un lote más la reserva de " + r.reserva + " SOL. " : "") + "Hoy " + sg(r.hoy, 4) + " SOL · se desarma sola si pierde " + r.topeDia + " en el día" + (r.dentro ? " · dentro de " + r.dentro : "") + (r.fallos ? " · órdenes fallidas " + r.fallos : "") + (r.latMs != null ? " · orden en " + r.latMs + " ms" : "")));
+  if (r.ultimos && r.ultimos.length) { const u = el("ul"); for (const q of r.ultimos) { const li = el("li"); li.append(el("span", null, q.sym), el("span", "num", "real " + sg(q.real, 4) + " · papel " + sg(q.modelo, 4))); u.append(li); } c.append(u); } }
 function pintaNiveles() { const c = $("niveles"); c.textContent = ""; for (const k of ["fino", "medio", "ancho"]) { const a = D.niveles[k]; const d = el("div", "niv"); const h = el("h2", null, NOMBRE[k]); h.append(el("span", null, a.n + " compras")); const p = el("div", "pnl num " + (!a.n ? "mut" : a.pnl >= 0 ? "gan" : "per"), sg(a.pnl)); p.append(el("small", null, "SOL"));
     d.append(h, p, el("p", null, a.n ? fN(100 * a.gan / a.n) + " % ganadas · " + sg(100 * a.pnl / (a.n * D.sol), 1) + " % por compra" : "aún ninguna cerrada")); c.append(d); } }
 const fichasEl = new Map();
@@ -198,7 +217,7 @@ for (const [k, n] of [["ops", "Operaciones"], ["pasan", "Pasan las normas"], ["t
 // ── pedir al server: la lista cada segundo; la curva del elegido, solo los puntos nuevos ──
 let pidiendo = false, pidiendoC = false, vuelta = 0;
 async function pide() { if (pidiendo || document.hidden) return; pidiendo = true;
-  try { const r = await fetch("/estrategia/vivo", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); D = await r.json(); DENTRO = D.dentro; ultOk = Date.now(); pintaFichas(); if (vuelta++ % 5 === 0) { pintaNiveles(); pintaUltimas(); pintaPie(); } if (sel) pintaDetalle(); } catch (e) {} finally { pidiendo = false; } }
+  try { const r = await fetch("/estrategia/vivo", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); D = await r.json(); DENTRO = D.dentro; ultOk = Date.now(); pintaFichas(); if (vuelta++ % 5 === 0) { pintaNiveles(); pintaReal(); pintaUltimas(); pintaPie(); } if (sel) pintaDetalle(); } catch (e) {} finally { pidiendo = false; } }
 async function pideCurva() { if (!sel || pidiendoC || document.hidden || curva.cerrada) return; pidiendoC = true; const m = sel;
   try { const desde = curva.pts.length ? curva.pts[curva.pts.length - 1][0] : -1; const r = await fetch("/estrategia/curva?mint=" + encodeURIComponent(m) + "&desde=" + desde, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); const j = await r.json(); if (m !== sel) return;
     if (j.puntos && j.puntos.length) { if (j.cerrada) curva.pts = j.puntos; else { for (const q of j.puntos) { const u = curva.pts[curva.pts.length - 1]; if (u && u[0] === q[0]) u[1] = q[1]; else curva.pts.push(q); } } } curva.pos = j.pos || null; curva.cerrada = !!j.cerrada; pintaDetalle(); } catch (e) {} finally { pidiendoC = false; } }

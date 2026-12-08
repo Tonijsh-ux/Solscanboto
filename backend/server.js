@@ -519,21 +519,36 @@ function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) retur
   const ras = `top1=${n.top1 ?? "-"} top5=${n.top5 ?? "-"} seg=${x.cs ?? "-"} bundle=${x.bt ?? "-"}/${x.bundle0Carteras ?? "-"} p300=${x.p300 ?? "-"} n4=${r4.k}/${r4.fr.toFixed(2)} g10=${x.g10_r ?? "-"}/${x.p10_r != null ? x.p10_r.toFixed(1) : "-"} grupo=${x.n_grupo ?? "-"}/${x.p_grupo != null ? x.p_grupo.toFixed(1) : "-"} tult=${x.t_ult ?? "-"} fin=${x.fin_top3 != null ? x.fin_top3.toFixed(1) : "-"}/${x.fin_compradores ?? "-"} g3=${x.g3_pct != null ? x.g3_pct.toFixed(1) : "-"}/${x.g3_span ?? "-"} imp=${imp ?? "-"}/${impN ?? "-"}`;
   if (no) { e.no = no; log(`${base} no=${no} pasa=${pasa ? 1 : 0} ${sen} nivel=${mejor || "-"} ${ras}${cola}`); estrApunta(c, { no }); return; }
   const q = c.puntos[c.puntos.length - 1]; e.pos = { te: t, x: ESTR_SOL, nivel: mejor, niveles: niv }; E.abiertas++; c.ops = (c.ops || 0) + 1;   // c.ops: para el rescate cuenta como «operado» (su piscina se baja entera)
+  estrRealCompra(c, t);
   E.tDec.push(+t.toFixed(1)); if (E.tDec.length > 300) E.tDec.shift();
-  log(`${base} abre nivel=${mejor} fino=${niv.fino ? 1 : 0} medio=${niv.medio ? 1 : 0} ancho=${niv.ancho ? 1 : 0} lote=${ESTR_SOL} p=${q ? (1 + q.p / 100).toFixed(4) : "-"} ${sen} ${ras}${cola}`); }
+  log(`${base} abre nivel=${mejor} fino=${niv.fino ? 1 : 0} medio=${niv.medio ? 1 : 0} ancho=${niv.ancho ? 1 : 0} lote=${ESTR_SOL} p=${q ? (1 + q.p / 100).toFixed(4) : "-"} ${sen} ${ras}${cola}${e.pos.real ? " real=" + e.pos.real : ""}`); }
+// [8-dic] LA CARTERA DE VERDAD SIGUE A LA ESTRATEGIA NUEVA (REAL_ESTR = fino | medio | ancho | no; de serie «ancho»: copia todas las compras del papel).
+//   Compra cuando el papel abre (si el token entra en ese nivel) y vende TODO cuando el papel cierra; va con el lote REAL (REAL_LOTE_SOL) y con los
+//   seguros de real.js (máx. de tokens y de SOL dentro, reserva, pérdida del día, fallos seguidos). Solo opera si Tony la ARMA desde el panel.
+//   La venta no espera a que llegue un swap: lleva su propio reloj (un token sin movimiento también se vende a su hora).
+const REAL_ESTR = (() => { const v = String(process.env.REAL_ESTR || "ancho").trim().toLowerCase(); return ["fino", "medio", "ancho"].includes(v) ? v : null; })();
+const recRealE = (c) => c.recRE || (c.recRE = { token: c.mint, symbol: c.sym, pool: c.pool, pumpswap: c.esPumpSwap, puntos: c.puntos });
+const datosRealE = (c, t) => ({ estr: true, slot: c.ultSlot ?? null, precioIni: c.precioIni, tTok: t, precioAhora: () => { const q = c.puntos[c.puntos.length - 1]; return q ? 1 + q.p / 100 : null; } });
+function estrRealCompra(c, t) { const l = c.estr && c.estr.pos; if (!REAL_ESTR || VIEJA || !l || !l.niveles[REAL_ESTR]) return; let r = null; try { r = REAL.resumen(); } catch { return; } if (!r.listo) return;
+  l.real = r.armado ? "sí" : "desarmado"; if (!r.armado) return;
+  try { REAL.encola("compra", recRealE(c), datosRealE(c, t)); } catch (e) { log(`⚠️ estrategia de verdad (compra) ${c.sym}: ${e.message}`); return; }
+  l.relojReal = setTimeout(() => { try { estrRealVende(c); } catch {} }, Math.max(500, (l.te + ESTR_DENTRO_S) * 1000 - (Date.now() - c.t0))); }
+function estrRealVende(c) { const l = c.estr && c.estr.pos; if (!l || l.real !== "sí" || l.ventaReal) return; l.ventaReal = true; clearTimeout(l.relojReal);
+  try { REAL.encola("venta", recRealE(c), datosRealE(c, (Date.now() - c.t0) / 1000)); } catch (e) { log(`⚠️ estrategia de verdad (venta) ${c.sym}: ${e.message}`); } }
 function estrApunta(c, o) { const e = c.estr, E = P.estr; E.ultimas.unshift({ t: c.t0, sym: c.sym, mint: c.mint, tDec: e.t != null ? +e.t.toFixed(1) : null, nivel: e.mejor || null, pasa: !!e.pasa, quita: e.quita || [], creador: !!e.creador, historia: !!(e.hist && e.hist.caliente), puesto: e.puesto != null ? Math.round(e.puesto * 100) : null, imp: e.imp ?? null, impN: e.impN ?? null, ...o }); if (E.ultimas.length > 400) E.ultimas.length = 400; }
 // 3) la operación en papel: dentro ESTR_DENTRO_S s y fuera; se valora con la piscina de verdad, como el 2º lote
-function estrMira(c, t, p) { const l = c.estr && c.estr.pos; if (!l || c.fin) return; try { if (l.tx != null) { estrValora(c, false); return; } if (t - l.te >= ESTR_DENTRO_S) { l.tx = t; l.por = "tiempo"; estrValora(c, false); } } catch (e) { S.errores++; l.hecho = true; log(`⚠️ estrategia (operación) ${c.sym}: ${e && e.message}`); } }
+function estrMira(c, t, p) { const l = c.estr && c.estr.pos; if (!l || c.fin) return; try { if (l.tx != null) { estrValora(c, false); return; } if (t - l.te >= ESTR_DENTRO_S) { l.tx = t; l.por = "tiempo"; estrRealVende(c); estrValora(c, false); } } catch (e) { S.errores++; l.hecho = true; log(`⚠️ estrategia (operación) ${c.sym}: ${e && e.message}`); } }
 function estrValora(c, forzar) { const l = c.estr && c.estr.pos; if (!l || l.tx == null || l.hecho) return; const P0 = c.puntos; const tUlt = P0.length ? P0[P0.length - 1].t : 0; if (!forzar && tUlt < l.tx + RETRASO_S) return;
-  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; E.abiertas = Math.max(0, E.abiertas - 1); l.pnl = +v.pnl.toFixed(4);
+  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; if (l.real === "sí") { try { l.loteReal = REAL.resumen().lote; l.modeloReal = +lote2Opera(P0, c.precioIni, l.te, l.tx, l.loteReal).pnl.toFixed(6); P.estr.realModelo = (P.estr.realModelo || 0) + l.modeloReal; P.estr.realN = (P.estr.realN || 0) + 1; } catch {} }   // [8-dic] el modelo al lote de la cartera de verdad, ya con el precio de 1 s después (el del cuadre es aproximado) E.abiertas = Math.max(0, E.abiertas - 1); l.pnl = +v.pnl.toFixed(4);
   for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const A = E.niveles[k]; A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }
   estrApunta(c, { entra: +l.te.toFixed(1), dentro: Math.round(l.tx - l.te), pe: +v.pe.toFixed(4), px: +v.px.toFixed(4), pnl: +v.pnl.toFixed(4), por: l.por });
-  log(`[SOLESTR] sym=${c.sym} mint=${c.mint} cierra motivo=${l.por} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} te=${l.te.toFixed(1)} dentro=${Math.round(l.tx - l.te)}s pe=${v.pe.toFixed(4)} px=${v.px.toFixed(4)} lote=${l.x} verdad=${v.pnl.toFixed(4)}SOL acum_fino=${E.niveles.fino.pnl.toFixed(3)} acum_medio=${E.niveles.medio.pnl.toFixed(3)} acum_ancho=${E.niveles.ancho.pnl.toFixed(3)}`); }
+  log(`[SOLESTR] sym=${c.sym} mint=${c.mint} cierra motivo=${l.por} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} te=${l.te.toFixed(1)} dentro=${Math.round(l.tx - l.te)}s pe=${v.pe.toFixed(4)} px=${v.px.toFixed(4)} lote=${l.x} verdad=${v.pnl.toFixed(4)}SOL acum_fino=${E.niveles.fino.pnl.toFixed(3)} acum_medio=${E.niveles.medio.pnl.toFixed(3)} acum_ancho=${E.niveles.ancho.pnl.toFixed(3)}${l.modeloReal != null ? ` real_lote=${l.loteReal} modelo_real=${l.modeloReal}` : ""}`); }
 // 4) el token cumple 1 h (o su cámara se cierra antes): ¿fue ×4 limpio?, ¿hizo rug? → sus compradores suman en la tabla de carteras
 function estrResuelve(c) { if (!ESTR || !ESTR.E.pend.has(c.mint)) return; const X = ESTRM.serie(c.puntos, 3600); const ok = c.puntos.length > 1 && Math.abs(X[4] - 1) > 1e-9; const z = ESTRM.resuelve(X);
   if (z.rt >= 0) ESTR.apuntaRug(c.mint, c.t0 / 1000 + z.rt); const mint = c.mint; const aplica = () => { if (!ESTR.E.pend.has(mint)) return; if (ok) ESTR.resuelto(mint, z.x4, z.rug); else ESTR.E.pend.delete(mint); };
   const falta = c.t0 + 3600e3 - Date.now(); if (falta > 500) setTimeout(aplica, falta); else aplica(); }
 function estrCierra(c, motivo) { const e = c.estr; if (!e) return; clearTimeout(e.timer); const l = e.pos;
+  if (l) estrRealVende(c);   // [8-dic] si la cartera de verdad está dentro y la cámara se cierra (o el server se apaga), vende
   if (l && !l.hecho) { if (l.tx == null && c.puntos.length) { l.tx = Math.max(l.te + RETRASO_S, c.puntos[c.puntos.length - 1].t); l.por = /apagado/.test(motivo || "") ? "apagado" : "fin"; } estrValora(c, true); }
   if (/apagado|no se graba|Mayhem/.test(motivo || "") || e.resuelta) return; e.resuelta = true; estrResuelve(c); }
 setInterval(() => { if (!ESTR) return; const ahora = Date.now();
@@ -542,6 +557,12 @@ setInterval(() => { if (!ESTR) return; const ahora = Date.now();
       if (!e.resuelta && edad >= 3602) { e.resuelta = true; estrResuelve(c); } } catch (err) { S.errores++; } }
   ESTR.caducan(ahora / 1000); }, 15000);
 setInterval(() => { if (ESTR) ESTR.guarda().catch(() => {}); }, numEnv("ESTR_GUARDA_MIN", 20) * 60e3);
+// lo que la página enseña de la cartera de verdad (nunca la clave; la dirección, recortada)
+function estrRealVivo() { try { const r = REAL.resumen(); if (!r.listo || !REAL_ESTR || VIEJA) return null; const T = (r.totales && r.totales.estr) || { n: 0, gan: 0, real: 0, modelo: 0, metido: 0, ganModelo: 0 };
+    return { nivel: REAL_ESTR, armado: !!r.armado, motivo: r.motivo || null, cartera: r.cartera ? r.cartera.slice(0, 4) + "…" + r.cartera.slice(-4) : null, saldo: r.saldo, lote: r.lote, dentro: r.dentro, simulado: !!r.simulado,
+      n: T.n, gan: T.gan, real: +(+T.real).toFixed(5), modelo: +(+(P.estr.realN ? P.estr.realModelo : T.modelo)).toFixed(5), metido: +(+T.metido).toFixed(4), hoy: r.hoy ? +(+r.hoy.real || 0).toFixed(5) : 0, topeDia: r.topes.perdidaDiaAhora, reserva: r.topes.RESERVA,
+      fallos: r.totales.fallos || 0, latMs: r.latencia && r.latencia.totalMed != null ? r.latencia.totalMed : null,
+      ultimos: (r.cuadres || []).filter(q => q.estr).slice(0, 12).map(q => { const cc = S.camaras.get(q.mint) || CERRADAS.get(q.mint), mr = cc && cc.estr && cc.estr.pos && cc.estr.pos.modeloReal; return { t: q.t, sym: q.sym, mint: q.mint, real: q.real, modelo: mr != null ? mr : q.estimado, lote: q.lote, nota: q.nota || null }; }) }; } catch { return null; } }
 function estrTxt() { const E = P.estr, k = CURVAE.resumen(), r = ESTR ? ESTR.resumen() : null; const N = (a) => `${a.n} (${a.gan} gan.) ${a.pnl >= 0 ? "+" : ""}${a.pnl.toFixed(3)} SOL`; const td = E.tDec.slice().sort((a, b) => a - b);
   const h = Math.max(0.05, (Date.now() - (E.desde || Date.now())) / 3600e3);
   return !ESTR ? "estrategia apagada" : `en papel, ${ESTR_SOL} SOL, abre con «${ESTR_NIVEL}», vende a los ${ESTR_DENTRO_S} s · lee ${estrTodas() ? "TODAS las curvas" : "solo las de señal"} · lleva ${h.toFixed(1)} h: vistos ${E.vistos} · leídas ${E.leidas} (sin curva ${E.sinCurva}, incompletas ${E.incompletas}, sin leer ${E.noLeidas}) · pasan las normas ${E.pasan} (creador ${E.senales.creador}, historia ${E.senales.historia}, cartera ${E.senales.cartera}; sin señal ${E.sinSenal}) · tarde ${E.tarde} · abiertas ${E.abiertas} · FINO ${N(E.niveles.fino)} · MEDIO ${N(E.niveles.medio)} · ANCHO ${N(E.niveles.ancho)} · decide a los ${td.length ? td[Math.floor(td.length / 2)] : "-"} s (mediana) · 🧬 curvas: ${k.ok}/${k.pedidas} (${k.fallos} fallos, ${k.cortadas} cortadas), ${k.msMed ?? "-"} ms (p90 ${k.msP90 ?? "-"}), ${E.creditos} créditos (≈ ${kM(E.creditos / h * 24)} al día)${k.ultErr ? " · último error: " + k.ultErr : ""} · tabla: ${r.carteras} carteras, ${r.resueltos} tokens resueltos (${r.x4} ×4 limpios), ${r.pendientes} pendientes, de ${r.origen}`; }
@@ -797,7 +818,11 @@ const CERRADAS = new Map();
 function papel2De(mint, L) { const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c || !c.lote2) return null; const l = c.lote2;
   let est = null, pap = c.lote2Verdad ?? null; try { if (l.tx != null && c.puntos.length) { if (L > 0) est = lote2Opera(c.puntos, c.precioIni, l.te, l.tx, L).pnl; if (pap == null) pap = lote2Opera(c.puntos, c.precioIni, l.te, l.tx, LOTE2_SOL).pnl; } } catch {}   // [25-oct] el papel aún no está valorado cuando llega el cuadre (1 s después): se calcula igual
   return { papel: pap, estimado: est, lotePapel: LOTE2_SOL, motivo: l.por || null }; }
-function papelDe(mint) { const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c) return null; const d = { papel: (c.papel || 0) - (c.pC || 0), real: (c.real || 0) - (c.rC || 0) }; c.pC = c.papel || 0; c.rC = c.real || 0; return d; }
+function papelDe(mint, L) { const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c) return null;
+  // [8-dic] la estrategia nueva: el papel (a ESTR_SOL) y el MODELO al mismo lote que lo real, con las mismas cuentas de verdad (para ver cuánto se aparta lo real)
+  const le = c.estr && c.estr.pos; if (le && le.real) { let pap = null, est = null; try { const tx = le.tx != null ? le.tx : (c.puntos.length ? c.puntos[c.puntos.length - 1].t : null); if (tx != null && c.puntos.length) { pap = le.pnl != null ? le.pnl : lote2Opera(c.puntos, c.precioIni, le.te, tx, le.x).pnl; if (L > 0) est = lote2Opera(c.puntos, c.precioIni, le.te, tx, L).pnl; } } catch {}
+    return { papel: pap || 0, real: est || 0, lotePapel: le.x, estr: true, nivel: le.nivel, motivo: le.por || null }; }
+  const d = { papel: (c.papel || 0) - (c.pC || 0), real: (c.real || 0) - (c.rC || 0) }; c.pC = c.papel || 0; c.rC = c.real || 0; return d; }
 // ═══ [5-oct] EL MOTOR CON CADA TOKEN ═══
 // c.rec = el token para el motor (como en el server de Pons) · c.mi = cuántos puntos ha visto · se le dan los puntos ya definitivos
 function arrancaMotor(c) { if (c.rec || c.fin || c.veto) return;
@@ -1077,7 +1102,7 @@ const atiende = async (req, res) => {
         pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null, hecho: !!l.hecho, nivel: l.nivel, pnl: l.pnl ?? null } : null, sp }); }
     const td = E.tDec.slice().sort((a, b) => a - b), h = Math.max(0.05, (ahora - (E.desde || ahora)) / 3600e3);
     return json({ ahora, sol: ESTR_SOL, dentro: ESTR_DENTRO_S, horas: +h.toFixed(2), encendida: !!ESTR, niveles: E.niveles, vistos: E.vistos, leidas: E.leidas, pasan: E.pasan, abiertas: E.abiertas, tDecMed: td.length ? td[Math.floor(td.length / 2)] : null,
-      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250) }); }
+      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo() }); }
   if (req.url.startsWith("/estrategia/curva")) { const q = new URL(req.url, "http://x").searchParams, m = q.get("mint"), desde = +(q.get("desde") ?? -1), c = S.camaras.get(m);
     if (c && !c.fin) { const l = c.estr && c.estr.pos, out = []; for (const p of c.puntos) { const t = Math.round(p.t); if (t >= desde) out.push([t, +p.p.toFixed(2)]); }
       return json({ t0: c.t0, cerrada: false, puntos: out, pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null } : null }); }
@@ -1137,6 +1162,7 @@ log(`🟣 GRABADOR DE SOLANA · solo graba (no opera) · cámara ${CAMARA_MIN} m
 log(RESC.arranqueTxt());
 await REAL.init({ log, papelDe, papel2De, lote2: VIEJA && REAL_L2 && LOTE2_SOL > 0 });
 log(`🎯 ESTRATEGIA «fino · medio · ancho»: ${estrTxt()}`);   // [7-dic]
+if (!VIEJA) log(REAL_ESTR ? `💰 la cartera de verdad sigue a la estrategia nueva, nivel «${REAL_ESTR}» (REAL_ESTR): compra cuando el papel abre y vende todo cuando cierra · con el lote REAL y sus seguros · solo si se ARMA desde el panel` : "💰 la cartera de verdad NO sigue a la estrategia nueva (REAL_ESTR=no)");
 log(VIEJA ? "⚠️ ESTRATEGIA_VIEJA=1: el motor de antes, el 2º lote, F1, el 3er lote y el cazador están ENCENDIDOS" : "🧹 la estrategia de antes (motor del 1er lote, 2º lote, F1, 3er lote y cazador) está APAGADA: ni papel ni órdenes");
 if (VIEJA && LOTE2_SOL > 0) log(`🥈 ${lote2Txt()}`);   // [24-oct]
 if (VIEJA && F1_SOL > 0) log(`🧬 ${f1Txt()}`);   // [25-oct]
