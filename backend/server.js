@@ -1114,7 +1114,7 @@ const atiende = async (req, res) => {
         pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null, hecho: !!l.hecho, nivel: l.nivel, pnl: l.pnl ?? null } : null, sp }); }
     const td = E.tDec.slice().sort((a, b) => a - b), h = Math.max(0.05, (ahora - (E.desde || ahora)) / 3600e3);
     return json({ ahora, sol: ESTR_SOL, dentro: ESTR_DENTRO_S, horas: +h.toFixed(2), encendida: !!ESTR, niveles: E.niveles, vistos: E.vistos, leidas: E.leidas, pasan: E.pasan, abiertas: E.abiertas, tDecMed: td.length ? td[Math.floor(td.length / 2)] : null,
-      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo() }); }
+      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo(), antes: ANTES ? { ...ANTES.resumen(), ultimas: undefined } : null }); }
   if (req.url.startsWith("/estrategia/curva")) { const q = new URL(req.url, "http://x").searchParams, m = q.get("mint"), desde = +(q.get("desde") ?? -1), c = S.camaras.get(m);
     if (c && !c.fin) { const l = c.estr && c.estr.pos, out = []; for (const p of c.puntos) { const t = Math.round(p.t); if (t >= desde) out.push([t, +p.p.toFixed(2)]); }
       return json({ t0: c.t0, cerrada: false, puntos: out, pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null } : null }); }
