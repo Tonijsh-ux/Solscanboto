@@ -102,9 +102,13 @@ footer a{text-decoration:underline;text-underline-offset:3px}
 
 <h3 class="tit6" id="tit1" hidden>Comprando al migrar (como hoy)</h3>
 <section class="niveles" id="niveles" aria-label="Resultado por nivel"></section>
+<p class="nota6" id="nota1" hidden></p>
 <h3 class="tit6" id="tit2" hidden>Comprando en la curva, antes de migrar</h3>
 <section class="niveles" id="niveles2" hidden aria-label="Resultado por nivel comprando en la curva"></section>
 <p class="nota6" id="nota2" hidden></p>
+<h3 class="tit6" id="tit3" hidden></h3>
+<section class="niveles" id="niveles3" hidden aria-label="Resultado por nivel comprando antes en la curva"></section>
+<p class="nota6" id="nota3" hidden></p>
 
 <section class="real" id="real" hidden aria-label="La cartera de verdad"></section>
 
@@ -186,9 +190,12 @@ function pintaReal() { const c = $("real"), r = D.real; if (!r) { c.hidden = tru
   if (r.ultimos && r.ultimos.length) { const u = el("ul"); for (const q of r.ultimos) { const li = el("li"); li.append(el("span", null, q.sym), el("span", "num", "real " + sg(q.real, 4) + " · papel " + sg(q.modelo, 4))); u.append(li); } c.append(u); } }
 function pintaTres(c, N, lote, extra) { c.textContent = ""; for (const k of ["fino", "medio", "ancho"]) { const a = N[k]; const d = el("div", "niv"); const h = el("h2", null, NOMBRE[k]); h.append(el("span", null, a.n + " compras")); const p = el("div", "pnl num " + (!a.n ? "mut" : a.pnl >= 0 ? "gan" : "per"), sg(a.pnl)); p.append(el("small", null, "SOL"));
     d.append(h, p, el("p", null, a.n ? fN(100 * a.gan / a.n) + " % ganadas · " + sg(100 * a.pnl / (a.n * lote), 1) + " % por compra" + (extra ? extra(a) : "") : "aún ninguna cerrada")); c.append(d); } }
-function pintaNiveles() { pintaTres($("niveles"), D.niveles, D.sol); const A = D.antes; for (const id of ["tit1", "tit2", "niveles2", "nota2"]) $(id).hidden = !A; if (!A) return;
-  pintaTres($("niveles2"), A.niveles, A.sol, (a) => " · " + a.mig + " migran");
-  $("nota2").textContent = "En papel, " + A.sol + " SOL al " + A.pct + " % de la curva · lleva " + fN(A.horas) + " h · cruzan " + A.cruzan + ", pasan las normas " + A.pasan + " · abiertas " + A.abiertas + (A.sinValorar ? " · sin valorar " + A.sinValorar : "") + " · ≈ " + Math.round(A.creditosDia / 1000) + " mil créditos al día"; }
+function notaCurva(A, cred) { const m = (a) => (a.mit == null ? "" : sg(a.mit)); return "En papel, " + A.sol + " SOL al " + A.pct + " % de la curva · lleva " + fN(A.horas) + " h · cruzan " + A.cruzan + ", pasan las normas " + A.pasan + " · abiertas " + A.abiertas + (A.sinValorar ? " · sin valorar " + A.sinValorar : "") + " · vendiendo la mitad al migrar: fino " + m(A.niveles.fino) + ", medio " + m(A.niveles.medio) + ", ancho " + m(A.niveles.ancho) + " SOL" + (cred ? " · ≈ " + Math.round(cred / 1000) + " mil créditos al día" : ""); }
+function pintaNiveles() { pintaTres($("niveles"), D.niveles, D.sol); const A = D.antes, K = D.kol;
+  $("nota1").hidden = !K; if (K) $("nota1").textContent = "Curva rápida con KOL (en papel): " + K.n + " compras · vendiendo a los 296 s " + sg(K.p296) + " SOL (" + K.g296 + " ganadas) · a los 600 s " + sg(K.p600) + " SOL (" + K.g600 + " ganadas)";
+  for (const id of ["tit1", "tit2", "niveles2", "nota2"]) $(id).hidden = !A; const O = A && A.otras && A.otras[0]; for (const id of ["tit3", "niveles3", "nota3"]) $(id).hidden = !O; if (!A) return;
+  $("tit2").textContent = "Comprando en la curva, al " + A.pct + " %"; pintaTres($("niveles2"), A.niveles, A.sol, (a) => " · " + a.mig + " migran"); $("nota2").textContent = notaCurva(A, A.creditosDia);
+  if (O) { $("tit3").textContent = "Comprando en la curva, al " + O.pct + " %"; pintaTres($("niveles3"), O.niveles, O.sol, (a) => " · " + a.mig + " migran"); $("nota3").textContent = notaCurva(O, 0); } }
 const fichasEl = new Map();
 function pintaFichas() { const c = $("fichas"); const L = D.tokens.slice().sort((a, b) => ((b.pos && !b.pos.hecho) - (a.pos && !a.pos.hecho)) || b.t0 - a.t0); const vivos = new Set(L.map(t => t.mint));
   for (const [m, e] of fichasEl) if (!vivos.has(m)) { e.remove(); fichasEl.delete(m); }
