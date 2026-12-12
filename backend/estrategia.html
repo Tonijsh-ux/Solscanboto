@@ -103,6 +103,12 @@ footer a{text-decoration:underline;text-underline-offset:3px}
 <h3 class="tit6" id="tit1" hidden>Comprando al migrar (como hoy)</h3>
 <section class="niveles" id="niveles" aria-label="Resultado por nivel"></section>
 <p class="nota6" id="nota1" hidden></p>
+<h3 class="tit6" id="tit4" hidden>Prueba: al migrar, con las 3 normas nuevas</h3>
+<section class="niveles" id="niveles4" hidden aria-label="Resultado por nivel con las tres normas nuevas"></section>
+<p class="nota6" id="nota4" hidden></p>
+<h3 class="tit6" id="tit5" hidden>Prueba: 3 normas nuevas y el ancho solo con símbolo repetido</h3>
+<section class="niveles" id="niveles5" hidden aria-label="Resultado por nivel con las tres normas y símbolo repetido"></section>
+<p class="nota6" id="nota5" hidden></p>
 <h3 class="tit6" id="tit2" hidden>Comprando en la curva, antes de migrar</h3>
 <section class="niveles" id="niveles2" hidden aria-label="Resultado por nivel comprando en la curva"></section>
 <p class="nota6" id="nota2" hidden></p>
@@ -193,6 +199,11 @@ function pintaTres(c, N, lote, extra) { c.textContent = ""; for (const k of ["fi
 function notaCurva(A, cred) { const m = (a) => (a.mit == null ? "" : sg(a.mit)); return "En papel, " + A.sol + " SOL al " + A.pct + " % de la curva · lleva " + fN(A.horas) + " h · cruzan " + A.cruzan + ", pasan las normas " + A.pasan + " · abiertas " + A.abiertas + (A.sinValorar ? " · sin valorar " + A.sinValorar : "") + " · vendiendo la mitad al migrar: fino " + m(A.niveles.fino) + ", medio " + m(A.niveles.medio) + ", ancho " + m(A.niveles.ancho) + " SOL" + (cred ? " · ≈ " + Math.round(cred / 1000) + " mil créditos al día" : ""); }
 function pintaNiveles() { pintaTres($("niveles"), D.niveles, D.sol); const A = D.antes, K = D.kol;
   $("nota1").hidden = !K; if (K) $("nota1").textContent = "Curva rápida con KOL (en papel): " + K.n + " compras · vendiendo a los 296 s " + sg(K.p296) + " SOL (" + K.g296 + " ganadas) · a los 600 s " + sg(K.p600) + " SOL (" + K.g600 + " ganadas)";
+  const T = D.alt; for (const id of ["tit4", "niveles4", "nota4", "tit5", "niveles5", "nota5"]) $(id).hidden = !T;
+  if (T) { const B = T.base, h = Math.max(0.1, (D.ahora - T.desde) / 3600e3), por = (q) => { const z = T.por && T.por[q]; return z ? z.n + " (" + sg(z.pnl) + ")" : "0"; };
+    pintaTres($("niveles4"), T.n3, D.sol); pintaTres($("niveles5"), T.n3r, D.sol);
+    $("nota4").textContent = "En papel, no cambia lo que se compra · lleva " + fN(h) + " h y " + T.vistas + " compras · las mismas sin normas nuevas: fino " + sg(B.fino.pnl) + ", medio " + sg(B.medio.pnl) + ", ancho " + sg(B.ancho.pnl) + " SOL · quitadas " + T.quitadas + " (" + sg(T.quitadasPnl) + " SOL): compra ≥ 30 SOL " + por("A") + ", ≥ 400 al final " + por("B") + ", historia saturada " + por("C");
+    $("nota5").textContent = "Igual que la de arriba, pero lo que solo entra por cartera se compra únicamente si su símbolo ya había migrado antes. Fino y medio no cambian."; }
   for (const id of ["tit1", "tit2", "niveles2", "nota2"]) $(id).hidden = !A; const O = A && A.otras && A.otras[0]; for (const id of ["tit3", "niveles3", "nota3"]) $(id).hidden = !O; if (!A) return;
   $("tit2").textContent = "Comprando en la curva, al " + A.pct + " %"; pintaTres($("niveles2"), A.niveles, A.sol, (a) => " · " + a.mig + " migran"); $("nota2").textContent = notaCurva(A, A.creditosDia);
   if (O) { $("tit3").textContent = "Comprando en la curva, al " + O.pct + " %"; pintaTres($("niveles3"), O.niveles, O.sol, (a) => " · " + a.mig + " migran"); $("nota3").textContent = notaCurva(O, 0); } }

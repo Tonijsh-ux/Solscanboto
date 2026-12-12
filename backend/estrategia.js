@@ -139,13 +139,19 @@ export function gramas(sym, nombre, GEN) { const g = new Set(); const partes = [
 
 // ═══ EL ESTADO: la tabla de carteras, los puestos, la memoria de rellenos (norma 4) y las historias recientes ═══
 //  op = { fichero (dónde se guarda), semilla (objeto ya leído o ruta .json/.json.gz), log }
+// [12-dic] la clave de un símbolo para saber si ya migró (minúsculas, solo letras y números ASCII; vacío si no hay símbolo de verdad)
+export const claveSim = (s) => { const t = String(s ?? ""); if (!t || t.includes("…")) return ""; return t.toLowerCase().replace(/[^a-z0-9]/g, ""); };
+// [12-dic] LAS TRES NORMAS CANDIDATAS (solo se apuntan, en papel): A = una compra de 30 SOL o más en la curva · B = 400 o más compradores en el empujón final ·
+//   C = 2 o más de la misma historia migrados en la última hora. Devuelve la lista de las que lo quitarían.
+export function nuevas(x, n1h) { const c = x.completa; const mayor = x.mayorT != null ? x.mayorT : ((c || ge(x.mayor_r, 50)) && x.mayor_r != null ? x.mayor_r : null);
+  const q = []; if (ge(mayor, 30)) q.push("A"); if (ge(x.fin_compradores, 400)) q.push("B"); if (ge(n1h, 2)) q.push("C"); return q; }
 export function crea(op = {}) {
   const log = op.log || (() => {}); const A = 3.0, MIN_RESUELTOS = 300, PUESTO_N = 400, PUESTO_MIN = 150, F_REL = 50, W_REL = 3 * 3600;
-  const E = { nw: new Map(), tn: 0, tg: 0, tr: 0, notas: [], rel: new Map(), recientes: [], historias: [], pend: new Map(), GEN: new Set() };
+  const E = { nw: new Map(), tn: 0, tg: 0, tr: 0, notas: [], rel: new Map(), recientes: [], historias: [], pend: new Map(), GEN: new Set(), sim: new Set() };   // sim: símbolos que ya migraron alguna vez [12-dic]
   //  nw: cartera → [apariciones, ×4 limpios] · notas: las de los últimos 400 que pasaban · rel: cartera → veces que ha salido de relleno
   //  recientes: tokens de las últimas 3 h con sus rellenos y cuándo hicieron rug · historias: migraciones de los últimos 10 min · pend: tokens sin resolver
   function carga(s) { if (!s) return; if (s.gen) E.GEN = new Set(s.gen); if (s.nw) { E.nw = new Map(); for (const k in s.nw) E.nw.set(k, s.nw[k]); } E.tn = s.tn || 0; E.tg = s.tg || 0; E.tr = s.tr || 0; E.notas = (s.notas || []).slice(-PUESTO_N);
-    if (s.rel) { E.rel = new Map(); for (const k in s.rel) E.rel.set(k, s.rel[k]); } E.recientes = s.recientes || []; E.historias = s.historias || []; if (s.pend) for (const p of s.pend) E.pend.set(p.mint, p);
+    if (s.rel) { E.rel = new Map(); for (const k in s.rel) E.rel.set(k, s.rel[k]); } E.recientes = s.recientes || []; E.historias = s.historias || []; if (s.sim) E.sim = new Set(s.sim); if (s.pend) for (const p of s.pend) E.pend.set(p.mint, p);
     if (s.historias_crudas) for (const h of s.historias_crudas) E.historias.push({ mint: h.mint, ts: h.ts, sym: String(h.sym || "").slice(0, 20), g: [...gramas(h.sym, h.nom, E.GEN)] }); }
   // el fichero del estado: 1.ª línea = lo pequeño en JSON; después una línea por cartera («W cartera apariciones ×4») y por relleno («R cartera veces»), todo en gzip.
   //   (también se lee el formato de un solo JSON, el de las pruebas)
@@ -158,6 +164,8 @@ export function crea(op = {}) {
   const intenta = (f, nombre) => { if (!f || (typeof f === "string" && !fs.existsSync(f))) return false; try { if (typeof f === "string") lee(f); else carga(f); origen = nombre; return true; } catch (e) { log(`⚠️ estrategia: no pude leer ${nombre} (${e.message})`); E.nw = new Map(); E.rel = new Map(); return false; } };
   if (!intenta(op.fichero, "el disco")) intenta(op.semilla, "la semilla");
   if (op.gen && !E.GEN.size) E.GEN = new Set(op.gen);
+  // [12-dic] los símbolos que ya migraron: si el disco no los trae (primer arranque con esto), se siembran con los de los datos grabados
+  if (!E.sim.size && op.simbolos) { try { const a = typeof op.simbolos === "string" ? (fs.existsSync(op.simbolos) ? JSON.parse(fs.readFileSync(op.simbolos, "utf-8")) : []) : op.simbolos; E.sim = new Set(a); } catch (e) { log(`⚠️ estrategia: no pude leer la semilla de símbolos (${e.message})`); } }
   // los pendientes que vienen ya resueltos en la semilla (su hora pasó antes de arrancar): a la tabla
   if (op.resuelveSemilla !== false) for (const [m, p] of [...E.pend]) if (p._ok !== undefined) { if (p._ok) resuelto(m, !!p._x4, !!p._rug); else E.pend.delete(m); }
   // la poda: la tabla no puede crecer sin fin (una cartera nueva de cada 2 no vuelve a salir)
@@ -168,7 +176,7 @@ export function crea(op = {}) {
   async function guarda() { if (!op.fichero || guardando) return false; guardando = true; const tmp = op.fichero + ".tmp";
     try { poda(); const z = zlib.createGzip({ level: 4 }); const out = fs.createWriteStream(tmp); const fin = new Promise((ok, mal) => { out.on("finish", ok); out.on("error", mal); z.on("error", mal); }); z.pipe(out);
       const pon = async (t) => { if (!z.write(t)) await new Promise(r => z.once("drain", r)); await new Promise(r => setImmediate(r)); };
-      await pon(JSON.stringify({ v: 2, guardado: Date.now(), gen: [...E.GEN], tn: E.tn, tg: E.tg, tr: E.tr, notas: E.notas, recientes: E.recientes, historias: E.historias, pend: [...E.pend.values()] }) + "\n");
+      await pon(JSON.stringify({ v: 2, guardado: Date.now(), gen: [...E.GEN], tn: E.tn, tg: E.tg, tr: E.tr, notas: E.notas, recientes: E.recientes, historias: E.historias, pend: [...E.pend.values()], sim: [...E.sim] }) + "\n");
       let buf = [], n = 0; for (const [w, x] of E.nw) { buf.push("W " + w + " " + x[0] + " " + x[1]); if (++n % 4000 === 0) { await pon(buf.join("\n") + "\n"); buf = []; } }
       for (const [w, v] of E.rel) { buf.push("R " + w + " " + v); if (++n % 4000 === 0) { await pon(buf.join("\n") + "\n"); buf = []; } }
       if (buf.length) await pon(buf.join("\n") + "\n"); z.end(); await fin; fs.renameSync(tmp, op.fichero); return true; }
@@ -176,8 +184,11 @@ export function crea(op = {}) {
 
   // la historia caliente: ¿migró otro de la misma historia en los 10 min anteriores? (y se apunta este)
   function historia(mint, ts, sym, nombre) { const g = gramas(sym, nombre, E.GEN); E.historias = E.historias.filter(h => h.ts >= ts - 86400 && h.mint !== mint); let ult = null, quien = null;
-    for (const h of E.historias) { if (h.ts >= ts) continue; let comun = false; for (const x of h.g) if (g.has(x)) { comun = true; break; } if (comun && (ult == null || ts - h.ts < ult)) { ult = ts - h.ts; quien = h.sym; } }
-    E.historias.push({ mint, ts, sym: String(sym || "").slice(0, 20), g: [...g] }); return { caliente: ult != null && ult < 600, hace: ult, con: quien }; }
+    let n1h = 0;   // [12-dic] cuántos de la misma historia migraron en la última hora (para la norma candidata de la ola saturada)
+    for (const h of E.historias) { if (h.ts >= ts) continue; let comun = false; for (const x of h.g) if (g.has(x)) { comun = true; break; } if (comun && ts - h.ts <= 3600) n1h++; if (comun && (ult == null || ts - h.ts < ult)) { ult = ts - h.ts; quien = h.sym; } }
+    E.historias.push({ mint, ts, sym: String(sym || "").slice(0, 20), g: [...g] }); return { caliente: ult != null && ult < 600, hace: ult, con: quien, n1h }; }
+  // [12-dic] ¿ya migró antes otro token con este mismo símbolo? (y se apunta este). Los que no tienen símbolo de verdad («xxxx…pump») no cuentan
+  function simbolo(sym) { const k = claveSim(sym); if (!k) return { repetido: false, k }; const repetido = E.sim.has(k); E.sim.add(k); return { repetido, k }; }
 
   // la norma 4 (norma4_pasado.variante): ≥ 10 % de sus compradores son rellenos que repiten con un token de las 3 h anteriores que ya hizo rug
   function norma4(mint, ts, rel) { for (const w of rel.ws) E.rel.set(w, (E.rel.get(w) || 0) + 1);
@@ -200,6 +211,6 @@ export function crea(op = {}) {
 
   // el nivel: lo que entra con cada señal
   function niveles(s) { const med = !!(s.creador || s.historia); return { fino: med && s.puesto != null && s.puesto >= 0.4, medio: med, ancho: med || (s.puesto != null && s.puesto >= 0.8) }; }
-  const resumen = () => ({ origen, carteras: E.nw.size, resueltos: E.tn, x4: E.tg, notas: E.notas.length, pendientes: E.pend.size, rellenos: E.rel.size, recientes: E.recientes.length, historias: E.historias.length, genericos: E.GEN.size });
-  return { E, historia, norma4, apuntaRug, nota, puesto, apuntaNota, pendiente, resuelto, caducan, niveles, guarda, poda, resumen };
+  const resumen = () => ({ origen, carteras: E.nw.size, resueltos: E.tn, x4: E.tg, notas: E.notas.length, pendientes: E.pend.size, rellenos: E.rel.size, recientes: E.recientes.length, historias: E.historias.length, genericos: E.GEN.size, simbolos: E.sim.size });
+  return { E, historia, simbolo, norma4, apuntaRug, nota, puesto, apuntaNota, pendiente, resuelto, caducan, niveles, guarda, poda, resumen };
 }

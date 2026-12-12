@@ -477,17 +477,19 @@ const ESTR_NIVEL = ["fino", "medio", "ancho"].includes(String(process.env.ESTR_N
 const ESTR_SOL = numEnv("ESTR_SOL", 1), ESTR_DENTRO_S = numEnv("ESTR_DENTRO_S", 296), ESTR_CURVA_T = numEnv("ESTR_CURVA_T", 20), ESTR_MAX_T = numEnv("ESTR_MAX_T", 90), ESTR_TODAS_H = numEnv("ESTR_TODAS_H", 24);
 const ESTR_LEE = String(process.env.ESTR_LEE || "").trim().toLowerCase();
 const ESTR_FICHERO = process.env.ESTR_FICHERO || (fs.existsSync("/data") ? "/data/estrategia_estado.txt.gz" : "/tmp/estrategia_estado.txt.gz");
-let ESTR = null; if (ESTR_ON) { try { ESTR = ESTRM.crea({ fichero: ESTR_FICHERO, semilla: path.join(DIR, "estrategia_semilla.txt.gz"), log: (m) => console.log(m) }); } catch (e) { console.log(`⚠️ la estrategia no arranca (${e && e.message}): el server sigue grabando sin ella`); ESTR = null; } }
+let ESTR = null; if (ESTR_ON) { try { ESTR = ESTRM.crea({ fichero: ESTR_FICHERO, semilla: path.join(DIR, "estrategia_semilla.txt.gz"), simbolos: path.join(DIR, "simbolos_semilla.json"), log: (m) => console.log(m) }); } catch (e) { console.log(`⚠️ la estrategia no arranca (${e && e.message}): el server sigue grabando sin ella`); ESTR = null; } }
 const CURVAE = CURVAM.crea({ rpcUrl: RPC, topeTx: numEnv("ESTR_CURVA_TOPE", 20000), porPagina: 500, lectores: 4, maxMs: 60000 });
 const estrNuevo = () => ({ desde: Date.now(), todasDesde: Date.now(), vistos: 0, noLeidas: 0, leidas: 0, sinCurva: 0, incompletas: 0, pasan: 0, porNorma: {}, parados: 0, senales: { creador: 0, historia: 0, cartera: 0 }, sinSenal: 0, tarde: 0, abiertas: 0, creditos: 0, tDec: [],
   niveles: { fino: { n: 0, gan: 0, pnl: 0 }, medio: { n: 0, gan: 0, pnl: 0 }, ancho: { n: 0, gan: 0, pnl: 0 } }, ultimas: [] });
+const estrAltNuevo = () => { const tres = () => ({ fino: { n: 0, gan: 0, pnl: 0 }, medio: { n: 0, gan: 0, pnl: 0 }, ancho: { n: 0, gan: 0, pnl: 0 } }); return { desde: Date.now(), vistas: 0, quitadas: 0, quitadasPnl: 0, por: {}, base: tres(), n3: tres(), n3r: tres() }; };
 P.estr = P.estr && P.estr.niveles ? P.estr : estrNuevo(); P.estr.abiertas = 0;
 const estrTodas = () => ESTR_LEE === "todas" || (ESTR_LEE !== "senales" && ESTR_LEE !== "señales" && Date.now() - (P.estr.todasDesde || 0) < ESTR_TODAS_H * 3600e3);
 // 1) en cuanto el token pasa el veto de ballenas y bundles (se va a grabar): la historia, el creador, y a leer su curva cuando esté «finalized»
 function estrEmpieza(c) { try { estrEmpieza0(c); } catch (e) { S.errores++; log(`⚠️ estrategia (inicio) ${c.sym}: ${e && e.message}`); } }   // pase lo que pase aquí, la grabación sigue
 function estrEmpieza0(c) { if (!ESTR || c.estr || c.fin) return; const n = c.nac || {}, E = P.estr; E.vistos++;
   let h = { caliente: false, hace: null, con: null }; try { h = ESTR.historia(c.mint, c.t0 / 1000, c.sym, c.asset && c.asset.nombre); } catch (e) { S.errores++; }
-  c.estr = { creador: (+n.creadorPct || 0) >= 1.991, hist: h, estado: "espera" };
+  let sr = false; try { sr = !!ESTR.simbolo(c.sym).repetido; } catch (e) { S.errores++; }   // [12-dic] ¿el símbolo ya había migrado? (solo se apunta)
+  c.estr = { creador: (+n.creadorPct || 0) >= 1.991, hist: h, simRep: sr, estado: "espera" };
   if (!(estrTodas() || c.estr.creador || h.caliente)) { c.estr.estado = "sin leer"; E.noLeidas++; return; }
   c.estr.timer = setTimeout(() => estrLee(c, 0), Math.max(0, ESTR_CURVA_T * 1000 - (Date.now() - c.t0))); }
 function estrLee(c, intento) { if (c.fin || !c.estr) return; c.estr.estado = "leyendo"; const n = c.nac || {};
@@ -503,6 +505,7 @@ function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) retur
   E.leidas++; const ts = c.t0 / 1000;
   const x = ESTRM.rasgos(filas, { creador: c.creador || null, creacionBt: r.creacionBt, migBt: mig ? mig.bt : Math.round(ts), migSlot: mig ? mig.slot : null, top1: n.top1, top5: n.top5, nac: n.creadorPct, segNac: n.seg });
   const r4 = ESTR.norma4(c.mint, ts, ESTRM.rellenos(filas)); const quita = ESTRM.normas(x, r4.n4); const fiable = !r.cortada && !!mig;
+  let nv = []; try { nv = ESTRM.nuevas(x, e.hist ? e.hist.n1h : null); } catch (err) { nv = []; }   // [12-dic] las tres normas candidatas (A compra ≥30 SOL · B ≥400 al final · C ≥2 de la historia en 1 h): SOLO se apuntan, no cambian qué se compra
   const W = fiable ? ESTRM.compradores(filas) : []; const nt = fiable ? ESTR.nota(W) : null; const kol = ANTESM.cuentaKol(W);   // [11-dic noche] kol: cuántos KOL con nombre compraron en la curva (solo se apunta)
   const parado = !(c.puntos.length > 1) || Math.abs(ESTRM.serie(c.puntos, 4)[4] - 1) < 1e-9;   // el precio no se ha movido en los 4 primeros segundos: en las pruebas esos no contaban
   // [7-dic] el impulso: cuánto ha subido el precio en los 5 s anteriores a decidir y en cuántos de esos segundos subió. Solo se apunta: no cambia qué se compra
@@ -516,10 +519,10 @@ function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) retur
   if (pasa) { E.pasan++; if (e.creador) E.senales.creador++; if (e.hist.caliente) E.senales.historia++; if (puesto != null && puesto >= 0.8) E.senales.cartera++; if (!mejor) E.sinSenal++; }
   let no = null; if (!fiable) no = r.cortada ? "curva_cortada" : "curva_sin_migracion"; else if (parado) no = "precio_parado"; else if (!pasa) no = "normas_" + quita.join("+"); else if (!mejor) no = "sin_senal";
   else if (!niv[ESTR_NIVEL]) no = "nivel_" + mejor; else if (c.esPumpSwap === false) no = "no_pumpswap"; else if (c.fin) no = "camara_cerrada"; else if (t > ESTR_MAX_T) { no = "tarde"; E.tarde++; }
-  const sen = `creador=${n.creadorPct ?? "-"}${e.creador ? "*" : ""} historia=${e.hist.caliente ? `si(${Math.round(e.hist.hace)}s,${String(e.hist.con || "").replace(/\s+/g, "_")})` : "no"} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} raras=${nt ? nt.raras : "-"}/${W.length} kol=${kol}`;
+  const sen = `creador=${n.creadorPct ?? "-"}${e.creador ? "*" : ""} historia=${e.hist.caliente ? `si(${Math.round(e.hist.hace)}s,${String(e.hist.con || "").replace(/\s+/g, "_")})` : "no"} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} raras=${nt ? nt.raras : "-"}/${W.length} kol=${kol} nuevas=${nv.join("+") || "-"} simrep=${e.simRep ? 1 : 0} n1h=${e.hist && e.hist.n1h != null ? e.hist.n1h : "-"}`;
   const ras = `top1=${n.top1 ?? "-"} top5=${n.top5 ?? "-"} seg=${x.cs ?? "-"} bundle=${x.bt ?? "-"}/${x.bundle0Carteras ?? "-"} p300=${x.p300 ?? "-"} n4=${r4.k}/${r4.fr.toFixed(2)} g10=${x.g10_r ?? "-"}/${x.p10_r != null ? x.p10_r.toFixed(1) : "-"} grupo=${x.n_grupo ?? "-"}/${x.p_grupo != null ? x.p_grupo.toFixed(1) : "-"} tult=${x.t_ult ?? "-"} fin=${x.fin_top3 != null ? x.fin_top3.toFixed(1) : "-"}/${x.fin_compradores ?? "-"} g3=${x.g3_pct != null ? x.g3_pct.toFixed(1) : "-"}/${x.g3_span ?? "-"} imp=${imp ?? "-"}/${impN ?? "-"}`;
   if (no) { e.no = no; log(`${base} no=${no} pasa=${pasa ? 1 : 0} ${sen} nivel=${mejor || "-"} ${ras}${cola}`); estrApunta(c, { no }); return; }
-  const q = c.puntos[c.puntos.length - 1]; e.pos = { te: t, x: ESTR_SOL, nivel: mejor, niveles: niv, kol, seg: x.cs }; E.abiertas++; c.ops = (c.ops || 0) + 1;   // c.ops: para el rescate cuenta como «operado» (su piscina se baja entera)
+  const q = c.puntos[c.puntos.length - 1]; e.pos = { te: t, x: ESTR_SOL, nivel: mejor, niveles: niv, kol, seg: x.cs, nuevas: nv, rep: !!e.simRep }; E.abiertas++; c.ops = (c.ops || 0) + 1;   // c.ops: para el rescate cuenta como «operado» (su piscina se baja entera)
   estrRealCompra(c, t);
   E.tDec.push(+t.toFixed(1)); if (E.tDec.length > 300) E.tDec.shift();
   log(`${base} abre nivel=${mejor} fino=${niv.fino ? 1 : 0} medio=${niv.medio ? 1 : 0} ancho=${niv.ancho ? 1 : 0} lote=${ESTR_SOL} p=${q ? (1 + q.p / 100).toFixed(4) : "-"} ${sen} ${ras}${cola}${e.pos.real ? " real=" + e.pos.real : ""}`); }
@@ -544,8 +547,14 @@ function estrValora(c, forzar) { const l = c.estr && c.estr.pos; if (!l || l.tx 
   E.abiertas = Math.max(0, E.abiertas - 1); l.pnl = +v.pnl.toFixed(4);
   if (l.kol >= 1 && l.seg != null && l.seg < 180 && l.por === "tiempo") { try { estrKol(c, l, v.pnl); } catch (e) {} }
   for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const A = E.niveles[k]; A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }
+  // [12-dic] LAS DOS CUENTAS DE PRUEBA, EN PAPEL (no cambian ninguna compra): n3 = lo mismo pero sin lo que quitarían las tres normas candidatas ·
+  //   n3r = además, lo que solo entra por cartera (ancho) solo si su símbolo ya había migrado antes. Solo cuentan las compras abiertas ya con esto puesto.
+  if (Array.isArray(l.nuevas)) { const T = E.alt = E.alt || estrAltNuevo(); const suma = (A) => { A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }; T.vistas++; for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) suma(T.base[k]);   // base: las mismas compras tal como son hoy, para comparar
+    if (l.nuevas.length) { T.quitadas++; T.quitadasPnl += v.pnl; for (const q of l.nuevas) { const z = T.por[q] = T.por[q] || { n: 0, pnl: 0 }; z.n++; z.pnl += v.pnl; } }
+    else { for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) suma(T.n3[k]);
+      if (l.niveles.fino) suma(T.n3r.fino); if (l.niveles.medio) suma(T.n3r.medio); if (l.niveles.medio || (l.niveles.ancho && l.rep)) suma(T.n3r.ancho); } }
   estrApunta(c, { entra: +l.te.toFixed(1), dentro: Math.round(l.tx - l.te), pe: +v.pe.toFixed(4), px: +v.px.toFixed(4), pnl: +v.pnl.toFixed(4), por: l.por });
-  log(`[SOLESTR] sym=${c.sym} mint=${c.mint} cierra motivo=${l.por} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} te=${l.te.toFixed(1)} dentro=${Math.round(l.tx - l.te)}s pe=${v.pe.toFixed(4)} px=${v.px.toFixed(4)} lote=${l.x} verdad=${v.pnl.toFixed(4)}SOL acum_fino=${E.niveles.fino.pnl.toFixed(3)} acum_medio=${E.niveles.medio.pnl.toFixed(3)} acum_ancho=${E.niveles.ancho.pnl.toFixed(3)}${l.modeloReal != null ? ` real_lote=${l.loteReal} modelo_real=${l.modeloReal}` : ""}`); }
+  log(`[SOLESTR] sym=${c.sym} mint=${c.mint} cierra motivo=${l.por} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} te=${l.te.toFixed(1)} dentro=${Math.round(l.tx - l.te)}s pe=${v.pe.toFixed(4)} px=${v.px.toFixed(4)} lote=${l.x} verdad=${v.pnl.toFixed(4)}SOL acum_fino=${E.niveles.fino.pnl.toFixed(3)} acum_medio=${E.niveles.medio.pnl.toFixed(3)} acum_ancho=${E.niveles.ancho.pnl.toFixed(3)}${E.alt ? ` nuevas=${l.nuevas && l.nuevas.length ? l.nuevas.join("+") : "-"} simrep=${l.rep ? 1 : 0} n3_fino=${E.alt.n3.fino.pnl.toFixed(3)} n3_medio=${E.alt.n3.medio.pnl.toFixed(3)} n3_ancho=${E.alt.n3.ancho.pnl.toFixed(3)} n3r_ancho=${E.alt.n3r.ancho.pnl.toFixed(3)}` : ""}${l.modeloReal != null ? ` real_lote=${l.loteReal} modelo_real=${l.modeloReal}` : ""}`); }
 // [11-dic noche] CURVA RÁPIDA (< 3 min) CON KOL CON NOMBRE, en papel (Tony: «lo vamos a poner 12 horas»): la misma compra, vendida a los 296 s (lo de siempre) y a los 600 s. Solo apunta: no cambia ninguna compra ni venta.
 function estrKol(c, l, p296) { const E = P.estr, K = E.kol = E.kol || { n: 0, p296: 0, p600: 0, g296: 0, g600: 0 }; const falta = l.te + 600 + RETRASO_S + 2 - (Date.now() - c.t0) / 1000;
   const t = setTimeout(() => { try { const P0 = c.puntos, tU = P0.length ? P0[P0.length - 1].t : 0, tx = Math.min(l.te + 600, Math.max(l.te + RETRASO_S, tU)), v = lote2Opera(P0, c.precioIni, l.te, tx, l.x);
@@ -1120,7 +1129,7 @@ const atiende = async (req, res) => {
         pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null, hecho: !!l.hecho, nivel: l.nivel, pnl: l.pnl ?? null } : null, sp }); }
     const td = E.tDec.slice().sort((a, b) => a - b), h = Math.max(0.05, (ahora - (E.desde || ahora)) / 3600e3);
     return json({ ahora, sol: ESTR_SOL, dentro: ESTR_DENTRO_S, horas: +h.toFixed(2), encendida: !!ESTR, niveles: E.niveles, vistos: E.vistos, leidas: E.leidas, pasan: E.pasan, abiertas: E.abiertas, tDecMed: td.length ? td[Math.floor(td.length / 2)] : null,
-      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo(), kol: E.kol || null, antes: ANTES ? (() => { const r = ANTES.resumen(); return { ...r, ultimas: undefined, otras: (r.otras || []).map(o => ({ ...o, ultimas: undefined })) }; })() : null }); }
+      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo(), kol: E.kol || null, alt: E.alt || null, antes: ANTES ? (() => { const r = ANTES.resumen(); return { ...r, ultimas: undefined, otras: (r.otras || []).map(o => ({ ...o, ultimas: undefined })) }; })() : null }); }
   if (req.url.startsWith("/estrategia/curva")) { const q = new URL(req.url, "http://x").searchParams, m = q.get("mint"), desde = +(q.get("desde") ?? -1), c = S.camaras.get(m);
     if (c && !c.fin) { const l = c.estr && c.estr.pos, out = []; for (const p of c.puntos) { const t = Math.round(p.t); if (t >= desde) out.push([t, +p.p.toFixed(2)]); }
       return json({ t0: c.t0, cerrada: false, puntos: out, pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null } : null }); }
