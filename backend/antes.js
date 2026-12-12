@@ -56,6 +56,10 @@ export function crea(op) {
   const A = op.estado && op.estado.niveles ? op.estado : Object.assign(op.estado || {}, nuevo()); A.abiertas = 0; A.L = A.L || {};
   const de = (lv) => { if (lv === PCT) return A; if (!A.L[lv] || !A.L[lv].niveles) A.L[lv] = nuevo(); return A.L[lv]; };   // los contadores y la cuenta de cada punto de entrada
   for (const lv of ORD) { const Z = de(lv); Z.abiertas = 0; for (const k of ["fino", "medio", "ancho"]) if (Z.niveles[k].mit == null) Z.niveles[k].mit = Z.niveles[k].pnl; }   // lo de antes de este cambio: «mitad» = lo mismo
+  // [12-dic] LA CUENTA «FÁBRICA», en papel (Tony: «súbelo»): curvas con relleno ≥ 10 % (el n4 de la norma 4) o creador con 25–50 %, pasen o no las normas.
+  //   Compra al punto principal y vende T_FAB (20) s después de migrar; si no migra, el mismo stop y el mismo tiempo que las demás. Con ANTES_FAB=0 se apaga.
+  const FAB = env.ANTES_FAB !== "0", T_FAB = num("ANTES_FAB_T", 20);
+  if (!A.fab || A.fab.n == null) A.fab = { desde: Date.now(), n: 0, gan: 0, pnl: 0, mig: 0, sinValorar: 0, vistas: 0, ultimas: [] }; A.fab.abiertas = 0; const F = A.fab;
   const C = new Map();   // curva (pda) → { visto, max, rs, completa, creador, mint, dec: {punto: true}, pos: {punto: compra} }
   let ws = null, parado = false, espera = 2000, subs = {}, ultimoDato = Date.now(), idSub = 1000; const porId = new Map();
   const hoy = () => new Date().toISOString().slice(0, 10);
@@ -87,6 +91,10 @@ export function crea(op) {
     const W = M.compradores(filas), nt = ESTR.nota(W), puesto = pasa && nt ? ESTR.puesto(nt.nota) : null, creador = (+ten.nac || 0) >= 1.991, kol = cuentaKol(W);
     const niv = pasa ? ESTR.niveles({ creador, historia: false, puesto }) : { fino: false, medio: false, ancho: false }; const mejor = niv.fino ? "fino" : niv.medio ? "medio" : niv.ancho ? "ancho" : null;
     const sen = `creador=${ten.nac}${creador ? "*" : ""} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} top1=${ten.top1 ?? "-"} top5=${ten.top5} seg=${ult.bt - cre} n4=${r4.k}/${r4.fr.toFixed(2)} kol=${kol}`;
+    const esFab = FAB && lv === PCT && (r4.fr >= 0.10 || (ten.nac >= 25 && ten.nac <= 50)); if (esFab) F.vistas++;
+    if (esFab && !t.completa && t.rs >= 1 && t.rs >= RS(lv) * 0.9 && !t.pos.fab) { const rsF = t.rs, cF = compraCurva(rsF, SOL); const lf = t.pos.fab = { lv, fab: true, tE: Date.now(), rsE: rsF, pE: precioCurva(rsF), u: cF.u, x: cF.x, nivel: "fabrica", niveles: {}, pct: 100 * rsF / 85, kol }; F.abiertas++;
+      lf.reloj = setTimeout(() => { if (!lf.hecho && !t.completa) cierraCurva(pda, t, lf, "tiempo"); }, MAX_MIN * 60e3); sigue(pda, t); if (t.completa) migro(pda, t, lf);
+      log(`${base} abre nivel=fabrica lote=${SOL} entra_pct=${lf.pct.toFixed(1)} p=${lf.pE.toFixed(4)} normas=${quita.join("+") || "-"} ${sen}${cola}`); }
     if (pasa) { Z.pasan++; if (!mejor) Z.sinSenal++; } else for (const k of quita) Z.porNorma[k] = (Z.porNorma[k] || 0) + 1;
     let no = null; if (!pasa) no = "normas_" + quita.join("+"); else if (!mejor) no = "sin_senal"; else if (t.completa || t.rs < 1) { no = "tarde"; Z.tarde++; } else if (t.rs < RS(lv) * 0.9) no = "cayo";
     if (no) { log(`${base} no=${no} pasa=${pasa ? 1 : 0} ${sen} nivel=${mejor || "-"}${cola}`); apunta(Z, { t: Date.now(), mint, pct: +pct0.toFixed(1), pasa, nivel: mejor, no }); return; }
@@ -95,7 +103,11 @@ export function crea(op) {
     sigue(pda, t);   // su curva, operación a operación (aunque baje del 71 %), para el stop
     if (t.completa) migro(pda, t, l);   // migró mientras se leía
     log(`${base} abre nivel=${mejor} fino=${niv.fino ? 1 : 0} medio=${niv.medio ? 1 : 0} ancho=${niv.ancho ? 1 : 0} lote=${SOL} entra_pct=${l.pct.toFixed(1)} p=${l.pE.toFixed(4)} ${sen}${cola}`); }
-  function acaba(pda, t, l, o) { if (!l || l.hecho) return; l.hecho = true; clearTimeout(l.reloj); clearTimeout(l.relojMig); suelta(t); const Z = de(l.lv); Z.abiertas = Math.max(0, Z.abiertas - 1);
+  function acabaFab(t, l, o) { F.abiertas = Math.max(0, F.abiertas - 1);
+    if (o.pnl == null) { F.sinValorar++; log(`[SOLANTES] mint=${t.mint} en=${l.lv} cierra motivo=${o.por} nivel=fabrica SIN_VALORAR (${o.nota || "sin precio"})`); return; }
+    F.n++; F.pnl += o.pnl; if (o.pnl > 0) F.gan++; if (o.mig) F.mig++; F.ultimas.unshift({ t: Date.now(), mint: t.mint, por: o.por, pct: +l.pct.toFixed(1), pnl: +o.pnl.toFixed(4), mig: !!o.mig }); if (F.ultimas.length > 300) F.ultimas.length = 300;
+    log(`[SOLANTES] mint=${t.mint} en=${l.lv} cierra motivo=${o.por} migra=${o.mig ? 1 : 0} nivel=fabrica entra_pct=${l.pct.toFixed(1)} dentro=${Math.round((Date.now() - l.tE) / 1000)}s pe=${l.pE.toFixed(4)} px=${o.px != null ? o.px.toFixed(4) : "-"} lote=${SOL} papel=${o.pnl.toFixed(4)}SOL acum_fabrica=${F.pnl.toFixed(3)} n=${F.n} migran=${F.mig}`); }
+  function acaba(pda, t, l, o) { if (!l || l.hecho) return; l.hecho = true; clearTimeout(l.reloj); clearTimeout(l.relojMig); suelta(t); if (l.fab) return acabaFab(t, l, o); const Z = de(l.lv); Z.abiertas = Math.max(0, Z.abiertas - 1);
     if (o.pnl == null) { Z.sinValorar++; log(`[SOLANTES] mint=${t.mint} en=${l.lv} cierra motivo=${o.por} nivel=${l.nivel} SIN_VALORAR (${o.nota || "sin precio"})`); apunta(Z, { t: Date.now(), mint: t.mint, nivel: l.nivel, por: o.por, pnl: null }); return; }
     const mit = o.mit != null ? o.mit : o.pnl;
     for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const N = Z.niveles[k]; N.n++; N.pnl += o.pnl; N.mit = (N.mit || 0) + mit; if (o.pnl > 0) N.gan++; if (o.mig) N.mig++; }
@@ -103,11 +115,12 @@ export function crea(op) {
     log(`[SOLANTES] mint=${t.mint} en=${l.lv} cierra motivo=${o.por} migra=${o.mig ? 1 : 0} nivel=${l.nivel} fino=${l.niveles.fino ? 1 : 0} medio=${l.niveles.medio ? 1 : 0} ancho=${l.niveles.ancho ? 1 : 0} entra_pct=${l.pct.toFixed(1)} dentro=${Math.round((Date.now() - l.tE) / 1000)}s pe=${l.pE.toFixed(4)} px=${o.px != null ? o.px.toFixed(4) : "-"} lote=${SOL} papel=${o.pnl.toFixed(4)}SOL mitad=${mit.toFixed(4)}SOL kol=${l.kol} acum_fino=${Z.niveles.fino.pnl.toFixed(3)} acum_medio=${Z.niveles.medio.pnl.toFixed(3)} acum_ancho=${Z.niveles.ancho.pnl.toFixed(3)}`); }
   function cierraCurva(pda, t, l, por) { if (!l || l.hecho) return; const neto = vendeCurva(Math.max(0, t.rs), l.u, l.x); acaba(pda, t, l, { por, mig: false, px: precioCurva(t.rs), pnl: neto - SOL - 2 * TX_SOL }); }
   function migro(pda, t, l) { if (!l || l.hecho || l.tMig) return; l.tMig = Date.now(); clearTimeout(l.reloj);
-    const valora = (intento) => { if (l.hecho) return; let v = null, c = null, v1 = null, v2 = null; try { c = op.camara(t.mint); v = c ? op.valoraPiscina(c, T_VENTA, l.u) : null; if (v && v.listo) { v1 = op.valoraPiscina(c, 2, l.u / 2); v2 = op.valoraPiscina(c, T_VENTA, l.u / 2); } } catch (e) { v = null; }
+    const TV = l.fab ? T_FAB : T_VENTA;
+    const valora = (intento) => { if (l.hecho) return; let v = null, c = null, v1 = null, v2 = null; try { c = op.camara(t.mint); v = c ? op.valoraPiscina(c, TV, l.u) : null; if (v && v.listo && !l.fab) { v1 = op.valoraPiscina(c, 2, l.u / 2); v2 = op.valoraPiscina(c, T_VENTA, l.u / 2); } } catch (e) { v = null; }
       if (v && v.listo) return acaba(pda, t, l, { por: "migra", mig: true, px: v.px, pnl: v.neto - SOL - 2 * TX_SOL, mit: v1 && v1.listo && v2 && v2.listo ? v1.neto + v2.neto - SOL - 3 * TX_SOL : null });   // mitad: media venta 2 s después de migrar y la otra media a su hora
       if (intento < 6) { l.relojMig = setTimeout(() => valora(intento + 1), 10000); return; }
       acaba(pda, t, l, { por: "migra", mig: true, pnl: null, nota: c ? "la cámara no llegó a la hora de vender" : "el server no grabó su piscina" }); };
-    l.relojMig = setTimeout(() => valora(0), (T_VENTA + 3) * 1000); }
+    l.relojMig = setTimeout(() => valora(0), (TV + 3) * 1000); }
 
   function aviso(pda, d) { const c = curva(Buffer.from(Array.isArray(d) ? d[0] : (d || ""), "base64")); if (!c) return; A.avisos++;
     if (Math.abs((c.vs - c.rs) - 30) > 0.5 && !c.completa) return;   // no es una curva normal
@@ -140,10 +153,10 @@ export function crea(op) {
   function resumenDe(lv) { const Z = de(lv), h = Math.max(0.05, (Date.now() - (Z.desde || Date.now())) / 3600e3);
     return { pct: lv, sol: SOL, stop: STOP, maxMin: MAX_MIN, horas: +h.toFixed(2), cruzan: Z.cruzan, leidas: Z.leidas, sinCurva: Z.sinCurva, cortadas: Z.cortadas, pasan: Z.pasan, sinSenal: Z.sinSenal, tarde: Z.tarde, abiertas: Z.abiertas, sinValorar: Z.sinValorar, niveles: Z.niveles, cortesPorTope: Z.topeDia, ultimas: Z.ultimas.slice(0, 100) }; }
   function resumen() { const r = resumenDe(PCT), ws25 = Math.round(A.bytes / 1e6 * 25);
-    return { ...r, creditos: A.creditos + ws25, creditosDia: Math.round((A.creditos + ws25) / r.horas * 24), creditosHoy: A.creditosHoy, topeDia: TOPE_DIA, curvas: C.size, otras: ORD.filter(lv => lv !== PCT).map(resumenDe) }; }
+    return { ...r, creditos: A.creditos + ws25, creditosDia: Math.round((A.creditos + ws25) / r.horas * 24), creditosHoy: A.creditosHoy, topeDia: TOPE_DIA, curvas: C.size, fab: FAB ? { desde: F.desde, n: F.n, gan: F.gan, pnl: F.pnl, mig: F.mig, abiertas: F.abiertas, sinValorar: F.sinValorar, vistas: F.vistas, tVenta: T_FAB } : null, otras: ORD.filter(lv => lv !== PCT).map(resumenDe) }; }
   const N = (a) => `${a.n} (${a.gan} gan., ${a.mig} migran) ${a.pnl >= 0 ? "+" : ""}${a.pnl.toFixed(3)} SOL [mitad al migrar ${(a.mit || 0) >= 0 ? "+" : ""}${(a.mit || 0).toFixed(3)}]`;
   const txtDe = (r) => `AL ${r.pct} %: lleva ${r.horas} h · cruzan ${r.cruzan} · leídas ${r.leidas} (sin curva ${r.sinCurva}, cortadas ${r.cortadas}) · pasan las normas ${r.pasan} (sin señal ${r.sinSenal}) · tarde ${r.tarde} · abiertas ${r.abiertas} · sin valorar ${r.sinValorar} · FINO ${N(r.niveles.fino)} · MEDIO ${N(r.niveles.medio)} · ANCHO ${N(r.niveles.ancho)}`;
-  function txt() { const r = resumen(); return `en papel, ${SOL} SOL en la curva · ${txtDe(r)}${r.otras.map(o => " ‖ " + txtDe(o)).join("")} · ≈ ${r.creditosDia} créditos/día (hoy en lecturas ${r.creditosHoy} de ${TOPE_DIA}${r.cortesPorTope ? `, ${r.cortesPorTope} sin leer por el tope` : ""})`; }
+  function txt() { const r = resumen(); return `en papel, ${SOL} SOL en la curva · ${txtDe(r)}${r.otras.map(o => " ‖ " + txtDe(o)).join("")} ${r.fab ? ` ‖ FÁBRICA: ${r.fab.n} (${r.fab.gan} gan., ${r.fab.mig} migran) ${r.fab.pnl >= 0 ? "+" : ""}${r.fab.pnl.toFixed(3)} SOL, abiertas ${r.fab.abiertas}` : ""} · ≈ ${r.creditosDia} créditos/día (hoy en lecturas ${r.creditosHoy} de ${TOPE_DIA}${r.cortesPorTope ? `, ${r.cortesPorTope} sin leer por el tope` : ""})`; }
   function cierra() { parado = true; clearInterval(rel); try { ws && ws.terminate(); } catch {} for (const t of C.values()) for (const l of Object.values(t.pos || {})) { clearTimeout(l.reloj); clearTimeout(l.relojMig); } }
   arranca();
   return { resumen, txt, cierra, _aviso: aviso, _C: C, _A: A };

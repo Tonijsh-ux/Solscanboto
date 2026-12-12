@@ -107,6 +107,7 @@ footer a{text-decoration:underline;text-underline-offset:3px}
 <h3 class="tit6" id="tit2" hidden>Comprando en la curva, antes de migrar</h3>
 <section class="niveles" id="niveles2" hidden aria-label="Resultado por nivel comprando en la curva"></section>
 <p class="nota6" id="nota2" hidden></p>
+<p class="nota6" id="notaFab" hidden></p>
 <h3 class="tit6" id="tit3" hidden></h3>
 <section class="niveles" id="niveles3" hidden aria-label="Resultado por nivel comprando antes en la curva"></section>
 <p class="nota6" id="nota3" hidden></p>
@@ -199,6 +200,7 @@ function pintaNiveles() { pintaTres($("niveles"), D.niveles, D.sol); const A = D
     $("nota4").textContent = "Con las normas nuevas desde hace " + fN(h, 1) + " h (estas tres cuentas empezaron de cero entonces)" + (T.normas ? " · quitados por compra ≥ 30 SOL " + T.A + ", por ≥ 400 compradores al final " + T.B + ", por historia saturada " + T.C : "") + (T.simrep ? " · solo cartera con símbolo nuevo " + T.simNuevo : "") + (B ? " · antes de las normas: fino " + sg(B.fino.pnl) + " (" + B.fino.n + "), medio " + sg(B.medio.pnl) + " (" + B.medio.n + "), ancho " + sg(B.ancho.pnl) + " (" + B.ancho.n + ") SOL" : ""); }
   for (const id of ["tit1", "tit2", "niveles2", "nota2"]) $(id).hidden = !A; const O = A && A.otras && A.otras[0]; for (const id of ["tit3", "niveles3", "nota3"]) $(id).hidden = !O; if (!A) return;
   $("tit2").textContent = "Comprando en la curva, al " + A.pct + " %"; pintaTres($("niveles2"), A.niveles, A.sol, (a) => " · " + a.mig + " migran"); $("nota2").textContent = notaCurva(A, A.creditosDia);
+  const Fb = A.fab; $("notaFab").hidden = !Fb; if (Fb) $("notaFab").textContent = "Fábrica en papel (relleno ≥ 10 % o creador 25–50 %; compra al " + A.pct + " %, vende " + Fb.tVenta + " s después de migrar): " + Fb.n + " compras · " + Fb.mig + " migran · " + Fb.gan + " ganadas · " + sg(Fb.pnl) + " SOL · abiertas " + Fb.abiertas + " · lleva " + fN(Math.max(0.1, (D.ahora - Fb.desde) / 3600e3), 1) + " h";
   if (O) { $("tit3").textContent = "Comprando en la curva, al " + O.pct + " %"; pintaTres($("niveles3"), O.niveles, O.sol, (a) => " · " + a.mig + " migran"); $("nota3").textContent = notaCurva(O, 0); } }
 const fichasEl = new Map();
 function pintaFichas() { const c = $("fichas"); const L = D.tokens.slice().sort((a, b) => ((b.pos && !b.pos.hecho) - (a.pos && !a.pos.hecho)) || b.t0 - a.t0); const vivos = new Set(L.map(t => t.mint));
