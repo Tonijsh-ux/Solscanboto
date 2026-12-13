@@ -85,7 +85,7 @@ const pct = (a, q) => { if (!a.length) return null; const s = a.slice().sort((x,
 const dentroSol = () => Object.values(R.tokens).filter(t => t.abierto).reduce((s, t) => s + Math.max(0, t.solIn - t.solOut), 0);
 const capital = () => (R.saldo || 0) + dentroSol();
 const lote2Ahora = () => L2_FIJO > 0 ? L2_FIJO : Math.min(L2_MAX, capital() / L2_DIV);
-const loteDe = (d) => (d && d.lote2) ? lote2Ahora() : LOTE;
+const loteDe = (d) => (d && d.lote2) ? lote2Ahora() : (d && +d.lote > 0 ? +d.lote : LOTE);   // [13-dic] una orden puede traer su propio lote (la curva: REAL_LOTE_CURVA)
 const maxExpuesto = (es2) => es2 ? Math.max(MAX_EXPUESTO, EXP_FRAC * capital()) : MAX_EXPUESTO;
 const perdidaDia = () => Math.max(PERDIDA_DIA, MODO_L2 && PERDIDA_FRAC > 0 && R.dia && R.dia.base > 0 ? PERDIDA_FRAC * R.dia.base : 0);
 const nuevoDia = (hoy) => { R.dia = { fecha: hoy, real: 0, base: +capital().toFixed(4) }; };
@@ -181,7 +181,8 @@ async function directo(tipo, rec, cantidad, slipPct, ctx) { if (!pss || !rec.poo
 let directasProbadas = 0;
 // las rutas en orden: la primera que salga (y se apunta cuánto tarda cada una)
 async function porRutas(tipo, rec, cantidadRaw, cantidadSol, slipPct, prioSolJup, ctx) { let ultimo = null; ctx = ctx || nuevoCtx();
-  for (const ruta of RUTAS) { const t0 = Date.now(); ctx.tEnv = null; ctx.tConf = null;
+  const LR = rec.rutas && rec.rutas.length ? rec.rutas : RUTAS;   // [13-dic] la curva trae sus rutas (Jupiter y PumpPortal: la ruta directa solo sabe de PumpSwap)
+  for (const ruta of LR) { const t0 = Date.now(); ctx.tEnv = null; ctx.tConf = null;
     try { let sig;
       if (ruta === "directo") sig = await directo(tipo, rec, cantidadRaw, slipPct, ctx);
       else if (ruta === "jupiter") sig = tipo === "compra" ? await jupiter(WSOL, rec.token, cantidadRaw, slipPct, prioSolJup, ctx) : await jupiter(rec.token, WSOL, cantidadRaw, slipPct, prioSolJup, ctx);
@@ -189,7 +190,7 @@ async function porRutas(tipo, rec, cantidadRaw, cantidadSol, slipPct, prioSolJup
       else continue;
       const ms = Date.now() - t0; marcaRuta(ruta, ms, true); ctx.intentos.push({ ruta, ms, ok: true });
       return { sig, ruta, ms, envioMs: ctx.tEnv ? ctx.tEnv - t0 : null, vistoMs: ctx.tEnv && ctx.tVisto ? ctx.tVisto - ctx.tEnv : null, confMs: ctx.tEnv && ctx.tConf ? ctx.tConf - ctx.tEnv : null, ctx }; }
-    catch (e) { marcaRuta(ruta, 0, false); ultimo = e; ctx.intentos.push({ ruta, ms: Date.now() - t0, ok: false, err: (e.message || "").slice(0, 60) }); e.ctx = ctx; if (e.colgada) throw e; log(`↻ ${rec.symbol}: ${tipo} por ${ruta} no salió (${(e.message || "").slice(0, 90)})${RUTAS.indexOf(ruta) < RUTAS.length - 1 ? " → siguiente ruta" : ""}`); } }
+    catch (e) { marcaRuta(ruta, 0, false); ultimo = e; ctx.intentos.push({ ruta, ms: Date.now() - t0, ok: false, err: (e.message || "").slice(0, 60) }); e.ctx = ctx; if (e.colgada) throw e; log(`↻ ${rec.symbol}: ${tipo} por ${ruta} no salió (${(e.message || "").slice(0, 90)})${LR.indexOf(ruta) < LR.length - 1 ? " → siguiente ruta" : ""}`); } }
   const e = ultimo || new Error("ninguna ruta"); e.ctx = ctx; throw e; }
 
 // ── las órdenes en la cadena (lo de tu bot viejo: Jupiter, y PumpPortal de respaldo) ──
@@ -261,7 +262,7 @@ const nCola = () => { let n = 0; for (const q of COLAS.values()) n += q.items.le
 const colaDe = (token) => { let q = COLAS.get(token); if (!q) { q = { items: [], girando: false }; COLAS.set(token, q); } return q; };
 export function encola(tipo, rec, datos = {}) {
   if (!R.listo || !rec || !rec.token) return; const q0 = COLAS.get(rec.token);
-  if (tipo === "compra") { if (!R.armado) return; if (nCola() >= 20) return;
+  if (tipo === "compra") { if (!R.armado) return; if (nCola() >= 20) return; if (datos && datos.curva && R.curvaParada) return;
     if (SOLO_PUMPSWAP && rec.pumpswap === false) { if (!avisadosNoPS.has(rec.token)) { avisadosNoPS.add(rec.token); log(`⛔ ${rec.symbol}: su piscina no es de PumpSwap · en real no se opera (en papel sí)`); } return; } }
   else { const t = R.tokens[rec.token]; if (!(t && (t.abierto || t.comprando)) && !(q0 && (q0.enCompra || q0.items.some(x => x.tipo === "compra")))) return; if (q0 && q0.items.some(x => x.tipo === "venta")) return; }
   const it = { tipo, rec, datos: { ...datos, pDec: datos.pDec ?? precioDe(rec), tTok: datos.tTok ?? ultimoT(rec) }, puesta: Date.now() };
@@ -277,10 +278,12 @@ async function gira(token) { const q = COLAS.get(token); if (!q || q.girando) re
         if (!(R.tokens[rec.token]?.abierto) && abiertos.length >= MAX_ABIERTAS) { log(`⛔ ${rec.symbol}: no compro, ya hay ${abiertos.length} tokens dentro (máx ${MAX_ABIERTAS})`); continue; }
         const maxE = maxExpuesto(es2); if (dentro + L > maxE) { log(`⛔ ${rec.symbol}: no compro, habría ${(dentro + L).toFixed(2)} SOL dentro (máx ${maxE.toFixed(2)})`); continue; }
         if (sal != null && sal < L + RESERVA) { log(`⛔ ${rec.symbol}: no compro, el saldo (${sal.toFixed(3)} SOL) no deja la reserva de ${RESERVA} SOL con un lote de ${L.toFixed(4)}`); continue; }
-        try { const r = await compra(rec, o.datos); fallosSeguidos = 0; R.totales.compras++; R.ultima = `compra ${rec.symbol} ${r.coste.toFixed(4)} SOL`;
+        const esC = !!(o.datos && o.datos.curva);
+        try { const r = await compra(rec, o.datos); if (esC) R.curvaFallos = 0; else fallosSeguidos = 0; R.totales.compras++; R.ultima = `compra ${rec.symbol} ${r.coste.toFixed(4)} SOL`;
           log(`🟢 COMPRA REAL ${rec.symbol}${es2 ? " (2º lote)" : ""} · ${+L.toFixed(4)} SOL${es2 && !(L2_FIJO > 0) ? ` (la cartera / ${L2_DIV})` : ""} · coste real ${r.coste.toFixed(4)} SOL · ${r.ruta || "sim"}${r.ms != null ? " " + r.ms + " ms" : ""} · ${r.sig}`); latencia(o, "compra", true, r); refrescaSaldo(); }
         catch (e) { R.totales.fallos++; fallosSeguidos++; log(`❌ compra real de ${rec.symbol} no salió: ${(e.message || String(e)).slice(0, 140)}${e.colgada ? " (sin confirmar: se mirará el saldo al vender)" : ""}`); latencia(o, "compra", false, null, { err: e.message || String(e), colgada: !!e.colgada, ctx: e.ctx });
           if (e.colgada) { const t = R.tokens[rec.token] = R.tokens[rec.token] || { sym: rec.symbol, solIn: 0, solOut: 0, compras: 0, ventas: 0, abierto: false, t0: Date.now() }; t.abierto = true; t.solIn += L; t.lote = L; t.lote2 = es2; }
+          if (esC) { fallosSeguidos = Math.max(0, fallosSeguidos - 1); R.curvaFallos = (R.curvaFallos || 0) + 1; if (R.curvaFallos >= FALLOS_SEGUIDOS && !R.curvaParada) { R.curvaParada = true; log(`⛔ compras de verdad EN LA CURVA paradas: ${R.curvaFallos} fallidas seguidas (la estrategia al migrar sigue; se vuelven a poner al armar)`); } }   // [13-dic]
           if (fallosSeguidos >= FALLOS_SEGUIDOS) desarma(`${fallosSeguidos} compras fallidas seguidas`); }
         finally { const tt = R.tokens[rec.token]; if (tt) { tt.comprando = false; if (!tt.abierto && !(tt.solIn > 0)) delete R.tokens[rec.token]; } }   // la compra que no salió no deja rastro
       } finally { q.enCompra = false; } } else {
@@ -311,15 +314,16 @@ function cierraCuadre(rec, nota) { const t = R.tokens[rec.token]; if (!t) return
   const papel = p.papel || 0, estimado = (es2 ? p.estimado : p.real) || 0;
   R.totales.real += real; R.totales.cuadres++; R.totales.papel += papel; R.totales.estimado += estimado;
   if (p.estr) { const T3 = R.totales.estr || (R.totales.estr = { n: 0, gan: 0, real: 0, modelo: 0, metido: 0, ganModelo: 0 }); T3.n++; if (real > 0) T3.gan++; if (estimado > 0) T3.ganModelo++; T3.real += real; T3.modelo += estimado; T3.metido += lote; }   // [8-dic] la estrategia «fino · medio · ancho»: lo REAL frente al modelo al mismo lote
+  if (p.curva) { const T4 = R.totales.curva || (R.totales.curva = { n: 0, gan: 0, real: 0, modelo: 0, metido: 0, ganModelo: 0 }); T4.n++; if (real > 0) T4.gan++; if (estimado > 0) T4.ganModelo++; T4.real += real; T4.modelo += estimado; T4.metido += lote; }   // [13-dic] comprando en la curva (antes de migrar)
   if (es2) { const T2 = R.totales.lote2 || (R.totales.lote2 = { n: 0, gan: 0, real: 0, modelo: 0, metido: 0 }); T2.n++; if (real > 0) T2.gan++; T2.real += real; T2.modelo += estimado; T2.metido += lote; }
   const hoy = fechaEsp(); if (R.dia.fecha !== hoy) nuevoDia(hoy); R.dia.real += real;
-  const c = { t: Date.now(), sym: t.sym, mint: rec.token, cual: es2 ? 2 : 1, compras: t.compras, ventas: t.ventas, solIn: +t.solIn.toFixed(5), solOut: +t.solOut.toFixed(5), real: +real.toFixed(5), realEscalado: +(real * esc).toFixed(5), lote: +lote.toFixed(4), lotePapel, papel: +(+papel).toFixed(5), estimado: +(+estimado).toFixed(5), motivo: es2 ? (p.motivo || null) : null, nota: nota || null, estr: p.estr ? (p.nivel || true) : null };
+  const c = { t: Date.now(), sym: t.sym, mint: rec.token, cual: es2 ? 2 : 1, compras: t.compras, ventas: t.ventas, solIn: +t.solIn.toFixed(5), solOut: +t.solOut.toFixed(5), real: +real.toFixed(5), realEscalado: +(real * esc).toFixed(5), lote: +lote.toFixed(4), lotePapel, papel: +(+papel).toFixed(5), estimado: +(+estimado).toFixed(5), motivo: es2 ? (p.motivo || null) : null, nota: nota || null, estr: p.estr ? (p.nivel || true) : null, curva: p.curva ? (p.nivel || true) : null };
   R.cuadres.unshift(c); if (R.cuadres.length > 200) R.cuadres.length = 200; delete R.tokens[rec.token];
-  log(`📊 CUADRE ${t.sym}${es2 ? " (2º lote)" : p.estr ? " (estrategia " + (p.nivel || "") + ")" : ""}: ${t.compras} compra${t.compras === 1 ? "" : "s"} · REAL ${s4(real)} SOL (lote ${+lote.toFixed(4)}${esc !== 1 ? `; a lote de papel ${lotePapel}: ${s4(real * esc)}` : ""}) · papel ${s4(c.papel)} · ${es2 || p.estr ? `el modelo al mismo lote ${s4(c.estimado)}${p.motivo ? " (sale por " + p.motivo + ")" : ""}` : `real estimado ${s4(c.estimado)}`}${nota ? " · " + nota : ""} · acumulado REAL ${s4(R.totales.real)} SOL (hoy ${s4(R.dia.real)})${es2 ? ` · cartera ≈ ${capital().toFixed(3)} SOL` : ""}`);
+  log(`📊 CUADRE ${t.sym}${es2 ? " (2º lote)" : p.estr ? " (estrategia " + (p.nivel || "") + ")" : p.curva ? " (curva " + (p.nivel || "") + ")" : ""}: ${t.compras} compra${t.compras === 1 ? "" : "s"} · REAL ${s4(real)} SOL (lote ${+lote.toFixed(4)}${esc !== 1 ? `; a lote de papel ${lotePapel}: ${s4(real * esc)}` : ""}) · papel ${s4(c.papel)} · ${es2 || p.estr || p.curva ? `el modelo al mismo lote ${s4(c.estimado)}${p.motivo ? " (sale por " + p.motivo + ")" : ""}` : `real estimado ${s4(c.estimado)}`}${nota ? " · " + nota : ""} · acumulado REAL ${s4(R.totales.real)} SOL (hoy ${s4(R.dia.real)})${es2 ? ` · cartera ≈ ${capital().toFixed(3)} SOL` : ""}`);
   const tope = perdidaDia(); if (R.armado && tope > 0 && R.dia.real <= -tope) desarma(`la pérdida REAL de hoy llega a ${R.dia.real.toFixed(3)} SOL (tope ${tope.toFixed(3)}${MODO_L2 && PERDIDA_FRAC > 0 ? ` = el ${Math.round(100 * PERDIDA_FRAC)} % de la cartera con que empezó el día` : ""})`); guarda(); }
 
 // ── armar, desarmar, huérfanos y vender a mano ──
-export function arma() { if (!R.listo) return "no hay cartera: pon SOLANA_PRIVATE_KEY"; if (R.armado) return "ya estaba armado"; R.armado = true; R.motivo = null; fallosSeguidos = 0; prepara();
+export function arma() { if (!R.listo) return "no hay cartera: pon SOLANA_PRIVATE_KEY"; if (R.armado) return "ya estaba armado"; R.armado = true; R.motivo = null; fallosSeguidos = 0; R.curvaFallos = 0; R.curvaParada = false; prepara();
   const hoy = fechaEsp(); if (R.dia.fecha !== hoy || !(R.dia.base > 0)) { const real = R.dia.fecha === hoy ? R.dia.real : 0; nuevoDia(hoy); R.dia.real = real; }   // [24-oct] la cartera con que empieza el día (para el tope en proporción)
   if (MODO_L2) log(`🟢 BOT ARMADO · copia el 2º lote ${lote2Txt()} · máx ${MAX_ABIERTAS} tokens · dentro como mucho ${maxExpuesto(true).toFixed(2)} SOL (el ${Math.round(100 * EXP_FRAC)} % de la cartera) · pérdida máx del día ${perdidaDia().toFixed(3)} SOL (el ${Math.round(100 * PERDIDA_FRAC)} % de ${(+R.dia.base || 0).toFixed(3)}) · reserva ${RESERVA} SOL${SIMULADO ? " · (SIMULADO)" : ""}`);
   else log(`🟢 BOT ARMADO · lote REAL ${LOTE} SOL${LOTE !== LOTE_PAPEL ? ` (SOMBRA: el papel va con ${LOTE_PAPEL}; lo real mide la latencia)` : ""} · máx ${MAX_ABIERTAS} tokens y ${MAX_EXPUESTO} SOL dentro · pérdida máx del día ${PERDIDA_DIA} SOL · reserva ${RESERVA} SOL${SIMULADO ? " · (SIMULADO)" : ""}`); guarda(); return "armado"; }
@@ -333,6 +337,8 @@ export async function vendeAMano(mint) { if (!R.listo) return "no hay cartera"; 
     if (!h) return "no salió: " + (err && err.message || "").slice(0, 100); delete R.huerfanos[mint];
     if (h.nada) return "no había tokens"; log(`🔴 VENTA A MANO ${rec.symbol} · recibido ${h.recibido.toFixed(4)} SOL · ${h.sig}`); return `vendido: ${h.recibido.toFixed(4)} SOL`; } catch (e) { return "error: " + e.message; } }
 // [19-oct] ¿hay órdenes en marcha? (el server espera a que acaben al apagarse, hasta 15 s)
+// [13-dic] ¿la cartera ya tiene (o está comprando) este token? (para no comprarlo dos veces: en la curva y al migrar)
+export function dentro(mint) { const t = R.tokens[mint], q = COLAS.get(mint); return !!((t && (t.abierto || t.comprando)) || (q && (q.enCompra || q.items.some(x => x.tipo === "compra")))); }
 export function ocupado() { for (const q of COLAS.values()) if (q.girando || q.items.length) return true; return false; }
 // [19-oct] lo que quedó DENTRO de antes de un reinicio: el motor que tenía que venderlo ya no existe, así que se vende al arrancar (si no, se queda atascado)
 let CARGADO_MS = 0;
@@ -345,7 +351,7 @@ function vendeLoDeAntes() { recargaSiCambio(); const ab = Object.entries(R.token
   log(`🧹 ${ab.length} token${ab.length > 1 ? "s" : ""} dentro de antes del reinicio: se vende${ab.length > 1 ? "n" : ""} ya (${ab.map(([, t]) => t.sym).join(", ")})`);
   for (const [mint, t] of ab) encola("venta", { token: mint, symbol: t.sym, pool: t.pool, pumpswap: true, puntos: [] }, { reintento: "arranque" }); }
 export function latenciaResumen() { return { ordenes: LAT.n, ok: LAT.ok, fallos: LAT.fallos, colgadas: LAT.colgadas, esperaMed: pct(LAT.espera, .5), envioMed: pct(LAT.envio, .5), envioP90: pct(LAT.envio, .9), confMed: pct(LAT.conf, .5), confP90: pct(LAT.conf, .9), totalMed: pct(LAT.total, .5), totalP90: pct(LAT.total, .9), vistoMed: pct(LAT.visto, .5), vistoP90: pct(LAT.visto, .9), slotsMed: pct(LAT.slots, .5), slotsP90: pct(LAT.slots, .9) }; }
-export function resumen() { return { listo: R.listo, armado: R.armado, motivo: R.motivo, cartera: R.pub, saldo: R.saldo, lote: LOTE, lotePapel: LOTE_PAPEL, sombra: LOTE !== LOTE_PAPEL, simulado: SIMULADO, dentro: Object.values(R.tokens).filter(t => t.abierto).length, cola: R.cola,
+export function resumen() { return { curvaParada: !!R.curvaParada, listo: R.listo, armado: R.armado, motivo: R.motivo, cartera: R.pub, saldo: R.saldo, lote: LOTE, lotePapel: LOTE_PAPEL, sombra: LOTE !== LOTE_PAPEL, simulado: SIMULADO, dentro: Object.values(R.tokens).filter(t => t.abierto).length, cola: R.cola,
   lote2: { modo: MODO_L2, div: L2_DIV, max: L2_MAX, min: L2_MIN, fijo: L2_FIJO, ahora: +lote2Ahora().toFixed(4), capital: +capital().toFixed(4), dentroSol: +dentroSol().toFixed(4), totales: R.totales.lote2 || null },   // [24-oct]
   totales: R.totales, hoy: R.dia, pendientes: Object.values(R.pendientes).map(p => ({ sym: p.sym, error: p.error, ronda: p.ronda })), huerfanos: R.huerfanos, cuadres: R.cuadres.slice(0, 40), latencia: latenciaResumen(),
   rutas: Object.fromEntries(Object.entries(RUTA_STATS).map(([k, v]) => [k, { ordenes: v.n, msMedio: v.n ? Math.round(v.ms / v.n) : null, fallos: v.fallos }])), envio: { RUTAS, SENDER, PROPINA, PRIO_NIVEL, PRIO_MAX },

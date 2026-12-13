@@ -475,7 +475,11 @@ P.lote2Abiertas = 0; P.lote3Abiertas = 0; P.cazaAbiertas = 0; P.f1Abiertas = 0;
 const ESTR_ON = process.env.ESTR !== "0";
 const ESTR_NIVEL = ["fino", "medio", "ancho"].includes(String(process.env.ESTR_NIVEL || "").trim().toLowerCase()) ? String(process.env.ESTR_NIVEL).trim().toLowerCase() : "ancho";
 const ESTR_SOL = numEnv("ESTR_SOL", 1), ESTR_DENTRO_S = numEnv("ESTR_DENTRO_S", 296), ESTR_CURVA_T = numEnv("ESTR_CURVA_T", 20), ESTR_MAX_T = numEnv("ESTR_MAX_T", 90), ESTR_TODAS_H = numEnv("ESTR_TODAS_H", 24);
-const ESTR_NUEVAS = process.env.ESTR_NUEVAS !== "0", ESTR_SIMREP = process.env.ESTR_SIMREP !== "0";   // [12-dic] las 3 normas nuevas y «lo de solo cartera, solo con símbolo repetido» YA MANDAN en lo que se compra (Tony); con "0" se apagan
+// [12-dic] las normas nuevas y «lo de solo cartera, solo con símbolo repetido» mandan en lo que se compra · [13-dic] Tony: «ancho B y C elijo» → de serie solo B y C
+//   (ESTR_NUEVAS: "0" ninguna, "1" las tres, o las letras: "B,C"; ESTR_SIMREP: "1" para volver a poner lo del símbolo). La A y la del símbolo se siguen apuntando en el registro.
+const ESTR_NUEVAS_SET = (() => { const v = String(process.env.ESTR_NUEVAS ?? "B,C").trim().toUpperCase(); if (v === "0" || v === "NO") return new Set(); if (v === "1" || v === "SI" || v === "SÍ") return new Set(["A", "B", "C"]); return new Set(v.split(/[^A-Z]+/).filter(x => ["A", "B", "C"].includes(x))); })();
+const ESTR_NUEVAS = ESTR_NUEVAS_SET.size > 0, ESTR_SIMREP = process.env.ESTR_SIMREP === "1";
+const ESTR_CFG = ([...ESTR_NUEVAS_SET].sort().join("+") || "sin normas nuevas") + (ESTR_SIMREP ? " + símbolo" : "");
 const ESTR_LEE = String(process.env.ESTR_LEE || "").trim().toLowerCase();
 const ESTR_FICHERO = process.env.ESTR_FICHERO || (fs.existsSync("/data") ? "/data/estrategia_estado.txt.gz" : "/tmp/estrategia_estado.txt.gz");
 let ESTR = null; if (ESTR_ON) { try { ESTR = ESTRM.crea({ fichero: ESTR_FICHERO, semilla: path.join(DIR, "estrategia_semilla.txt.gz"), simbolos: path.join(DIR, "simbolos_semilla.json"), log: (m) => console.log(m) }); } catch (e) { console.log(`⚠️ la estrategia no arranca (${e && e.message}): el server sigue grabando sin ella`); ESTR = null; } }
@@ -485,6 +489,9 @@ const estrNuevo = () => ({ desde: Date.now(), todasDesde: Date.now(), vistos: 0,
 P.estr = P.estr && P.estr.niveles ? P.estr : estrNuevo(); P.estr.abiertas = 0;
 // [12-dic] al empezar a mandar las normas nuevas, las tres cuentas empiezan de cero para verlas solas; lo de antes queda guardado en P.estr.antesNormas
 if ((ESTR_NUEVAS || ESTR_SIMREP) && !P.estr.normasDesde) { const E = P.estr; E.antesNormas = { desde: E.desde, hasta: Date.now(), niveles: JSON.parse(JSON.stringify(E.niveles)) }; E.niveles = estrNuevo().niveles; E.normasDesde = Date.now(); delete E.alt; }
+// [13-dic] al cambiar de configuración, las tres cuentas vuelven a empezar de cero; las de antes se guardan en P.estr.cfgs (la del 12-dic era «A+B+C + símbolo»)
+{ const E = P.estr; const prev = E.cfg || (E.normasDesde ? "A+B+C + símbolo" : null);
+  if (prev !== ESTR_CFG) { if (prev) { E.cfgs = E.cfgs || []; E.cfgs.unshift({ cfg: prev, desde: E.normasDesde || E.desde, hasta: Date.now(), niveles: JSON.parse(JSON.stringify(E.niveles)) }); E.niveles = estrNuevo().niveles; E.normasDesde = Date.now(); } E.cfg = ESTR_CFG; } }
 const estrTodas = () => ESTR_LEE === "todas" || (ESTR_LEE !== "senales" && ESTR_LEE !== "señales" && Date.now() - (P.estr.todasDesde || 0) < ESTR_TODAS_H * 3600e3);
 // 1) en cuanto el token pasa el veto de ballenas y bundles (se va a grabar): la historia, el creador, y a leer su curva cuando esté «finalized»
 function estrEmpieza(c) { try { estrEmpieza0(c); } catch (e) { S.errores++; log(`⚠️ estrategia (inicio) ${c.sym}: ${e && e.message}`); } }   // pase lo que pase aquí, la grabación sigue
@@ -514,7 +521,7 @@ function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) retur
   let imp = null, impN = null; try { const T = Math.floor(t); if (T >= 5 && c.puntos.length > 1) { const X = ESTRM.serie(c.puntos, T); if (X[T - 5] > 0) { imp = +(X[T] / X[T - 5]).toFixed(4); impN = 0; for (let i = T - 4; i <= T; i++) if (X[i] > X[i - 1] * 1.001) impN++; } } } catch (err) { imp = null; impN = null; }
   e.imp = imp; e.impN = impN;
   const pasa16 = fiable && !parado && quita.length === 0; const puesto = pasa16 && nt ? ESTR.puesto(nt.nota) : null; if (pasa16 && nt) ESTR.apuntaNota(nt.nota);   // el puesto se sigue midiendo entre los que pasan las 16 de siempre
-  if (ESTR_NUEVAS) for (const q of nv) quita.push(q); const pasa = pasa16 && !(ESTR_NUEVAS && nv.length);
+  const nvM = nv.filter(q => ESTR_NUEVAS_SET.has(q)); for (const q of nvM) quita.push(q); const pasa = pasa16 && !nvM.length;   // [13-dic] solo mandan las letras elegidas
   ESTR.pendiente(c.mint, ts, W);
   const niv = pasa ? ESTR.niveles({ creador: e.creador, historia: e.hist.caliente, puesto }) : { fino: false, medio: false, ancho: false };
   const simNuevo = ESTR_SIMREP && niv.ancho && !niv.medio && !e.simRep; if (simNuevo) { niv.ancho = false; E.simNuevo = (E.simNuevo || 0) + 1; }   // solo entra por cartera y su símbolo no había migrado nunca: fuera
@@ -537,8 +544,12 @@ function estrDecide(c, r, intento) { const e = c.estr, E = P.estr; if (!e) retur
 //   La venta no espera a que llegue un swap: lleva su propio reloj (un token sin movimiento también se vende a su hora).
 const REAL_ESTR = (() => { const v = String(process.env.REAL_ESTR || "ancho").trim().toLowerCase(); return ["fino", "medio", "ancho"].includes(v) ? v : null; })();
 const recRealE = (c) => c.recRE || (c.recRE = { token: c.mint, symbol: c.sym, pool: c.pool, pumpswap: c.esPumpSwap, puntos: c.puntos });
-const datosRealE = (c, t) => ({ estr: true, slot: c.ultSlot ?? null, precioIni: c.precioIni, tTok: t, precioAhora: () => { const q = c.puntos[c.puntos.length - 1]; return q ? 1 + q.p / 100 : null; } });
+// [13-dic] Tony: «el del ancho … subirlo a 0,05» → la estrategia al migrar compra de verdad con REAL_LOTE_ESTR (0,05); la curva, con REAL_LOTE_CURVA (0,01)
+const REAL_LOTE_ESTR = numEnv("REAL_LOTE_ESTR", 0.05), REAL_LOTE_CURVA = numEnv("REAL_LOTE_CURVA", 0.01);
+const REAL_RUTA_CURVA = String(process.env.REAL_RUTA_CURVA || "jupiter,pumpportal").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+const datosRealE = (c, t) => ({ estr: true, lote: REAL_LOTE_ESTR, slot: c.ultSlot ?? null, precioIni: c.precioIni, tTok: t, precioAhora: () => { const q = c.puntos[c.puntos.length - 1]; return q ? 1 + q.p / 100 : null; } });
 function estrRealCompra(c, t) { const l = c.estr && c.estr.pos; if (!REAL_ESTR || VIEJA || !l || !l.niveles[REAL_ESTR]) return; let r = null; try { r = REAL.resumen(); } catch { return; } if (!r.listo) return;
+  if (REAL.dentro && REAL.dentro(c.mint)) { l.real = "curva"; return; }   // [13-dic] ya lo tiene la compra de la curva: no se compra dos veces
   l.real = r.armado ? "sí" : "desarmado"; if (!r.armado) return;
   try { REAL.encola("compra", recRealE(c), datosRealE(c, t)); } catch (e) { log(`⚠️ estrategia de verdad (compra) ${c.sym}: ${e.message}`); return; }
   l.relojReal = setTimeout(() => { try { estrRealVende(c); } catch {} }, Math.max(500, (l.te + ESTR_DENTRO_S) * 1000 - (Date.now() - c.t0))); }
@@ -548,7 +559,7 @@ function estrApunta(c, o) { const e = c.estr, E = P.estr; E.ultimas.unshift({ t:
 // 3) la operación en papel: dentro ESTR_DENTRO_S s y fuera; se valora con la piscina de verdad, como el 2º lote
 function estrMira(c, t, p) { const l = c.estr && c.estr.pos; if (!l || c.fin) return; try { if (l.tx != null) { estrValora(c, false); return; } if (t - l.te >= ESTR_DENTRO_S) { l.tx = t; l.por = "tiempo"; estrRealVende(c); estrValora(c, false); } } catch (e) { S.errores++; l.hecho = true; log(`⚠️ estrategia (operación) ${c.sym}: ${e && e.message}`); } }
 function estrValora(c, forzar) { const l = c.estr && c.estr.pos; if (!l || l.tx == null || l.hecho) return; const P0 = c.puntos; const tUlt = P0.length ? P0[P0.length - 1].t : 0; if (!forzar && tUlt < l.tx + RETRASO_S) return;
-  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; if (l.real === "sí") { try { l.loteReal = REAL.resumen().lote; l.modeloReal = +lote2Opera(P0, c.precioIni, l.te, l.tx, l.loteReal).pnl.toFixed(6); P.estr.realModelo = (P.estr.realModelo || 0) + l.modeloReal; P.estr.realN = (P.estr.realN || 0) + 1; } catch {} }   // [8-dic] el modelo al lote de la cartera de verdad, ya con el precio de 1 s después (el del cuadre es aproximado)
+  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; if (l.real === "sí") { try { l.loteReal = REAL_LOTE_ESTR; l.modeloReal = +lote2Opera(P0, c.precioIni, l.te, l.tx, l.loteReal).pnl.toFixed(6); P.estr.realModelo = (P.estr.realModelo || 0) + l.modeloReal; P.estr.realN = (P.estr.realN || 0) + 1; } catch {} }   // [8-dic] el modelo al lote de la cartera de verdad, ya con el precio de 1 s después (el del cuadre es aproximado)
   E.abiertas = Math.max(0, E.abiertas - 1); l.pnl = +v.pnl.toFixed(4);
   if (l.kol >= 1 && l.seg != null && l.seg < 180 && l.por === "tiempo") { try { estrKol(c, l, v.pnl); } catch (e) {} }
   for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const A = E.niveles[k]; A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }
@@ -575,7 +586,8 @@ setInterval(() => { if (!ESTR) return; const ahora = Date.now();
 setInterval(() => { if (ESTR) ESTR.guarda().catch(() => {}); }, numEnv("ESTR_GUARDA_MIN", 20) * 60e3);
 // lo que la página enseña de la cartera de verdad (nunca la clave; la dirección, recortada)
 function estrRealVivo() { try { const r = REAL.resumen(); if (!r.listo || !REAL_ESTR || VIEJA) return null; const T = (r.totales && r.totales.estr) || { n: 0, gan: 0, real: 0, modelo: 0, metido: 0, ganModelo: 0 };
-    return { nivel: REAL_ESTR, armado: !!r.armado, motivo: r.motivo || null, cartera: r.cartera ? r.cartera.slice(0, 4) + "…" + r.cartera.slice(-4) : null, saldo: r.saldo, lote: r.lote, dentro: r.dentro, simulado: !!r.simulado,
+    const TC = (r.totales && r.totales.curva) || { n: 0, gan: 0, real: 0, modelo: 0, metido: 0 };
+    return { loteEstr: REAL_LOTE_ESTR, curva: ANTES && ANTES.realNivel ? { nivel: ANTES.realNivel, lote: REAL_LOTE_CURVA, n: TC.n, gan: TC.gan, real: +(+TC.real).toFixed(5), modelo: +(+TC.modelo).toFixed(5), parada: !!r.curvaParada } : null, nivel: REAL_ESTR, armado: !!r.armado, motivo: r.motivo || null, cartera: r.cartera ? r.cartera.slice(0, 4) + "…" + r.cartera.slice(-4) : null, saldo: r.saldo, lote: r.lote, dentro: r.dentro, simulado: !!r.simulado,
       n: T.n, gan: T.gan, real: +(+T.real).toFixed(5), modelo: +(+(P.estr.realN ? P.estr.realModelo : T.modelo)).toFixed(5), metido: +(+T.metido).toFixed(4), hoy: r.hoy ? +(+r.hoy.real || 0).toFixed(5) : 0, topeDia: r.topes.perdidaDiaAhora, reserva: r.topes.RESERVA,
       fallos: r.totales.fallos || 0, latMs: r.latencia && r.latencia.totalMed != null ? r.latencia.totalMed : null,
       ultimos: (r.cuadres || []).filter(q => q.estr).slice(0, 12).map(q => { const cc = S.camaras.get(q.mint) || CERRADAS.get(q.mint), mr = cc && cc.estr && cc.estr.pos && cc.estr.pos.modeloReal; return { t: q.t, sym: q.sym, mint: q.mint, real: q.real, modelo: mr != null ? mr : q.estimado, lote: q.lote, nota: q.nota || null }; }) }; } catch { return null; } }
@@ -590,8 +602,17 @@ const ANTES_ON = process.env.ANTES !== "0" && !!ESTR;
 // vender en la piscina de verdad, en el segundo t desde que migró, u tokens comprados en la curva (la piscina no lleva nuestro SOL: entró por la curva)
 function antesValora(c, t, u) { const P0 = c.puntos || []; if (!c.precioIni || P0.length < 2) return null; const tfin = P0[P0.length - 1].t; if (tfin < t + RETRASO_S && !c.fin) return { listo: false };
   const f = precioEnPts(P0, Math.min(t + RETRASO_S, tfin)), v = precioVerdad(f, c.precioIni), rt = K_MIG / v.S, bruto = v.S * u / (rt + u); return { listo: true, px: f, neto: bruto * (1 - comisionPS(v.mc) / 100) }; }
+// [13-dic] LA CURVA DE VERDAD (Tony: «pon en comprar en la curva al medio»): cada compra del nivel ANTES_REAL (medio) de la cuenta de la curva se manda también a la
+//   cartera de verdad, con REAL_LOTE_CURVA (0,01) y por REAL_RUTA_CURVA (Jupiter y, si no sale, PumpPortal: la ruta directa solo sabe de PumpSwap). Vende cuando vende
+//   el papel: si no migra, en la curva; si migra, a su hora en la piscina (por las rutas de siempre). Solo si la cartera está ARMADA; un token que ya tiene no lo vuelve a comprar.
+const recCurva = (mint) => { const c = S.camaras.get(mint) || CERRADAS.get(mint); return { token: mint, symbol: c && c.sym ? c.sym : String(mint).slice(0, 4) + "…", pool: null, puntos: [], rutas: REAL_RUTA_CURVA }; };
+function antesRealCompra(mint, info) { let r = null; try { r = REAL.resumen(); } catch { return false; } if (!r.listo || !r.armado || !(REAL_LOTE_CURVA > 0)) return false; if (REAL.dentro(mint)) return false;
+  REAL.encola("compra", recCurva(mint), { curva: true, lote: REAL_LOTE_CURVA, precioAhora: () => null }); return true; }
+function antesRealVende(mint, o) { const c = S.camaras.get(mint) || CERRADAS.get(mint);
+  const rec = o && o.migrado && c && c.pool ? { token: mint, symbol: c.sym, pool: c.pool, pumpswap: c.esPumpSwap, puntos: c.puntos } : recCurva(mint);
+  REAL.encola("venta", rec, { curva: true, precioAhora: () => null }); }
 let ANTES = null; if (ANTES_ON) { try { P.antes = P.antes && P.antes.niveles ? P.antes : {}; ANTES = ANTESM.crea({ wsUrl: HELIUS_WS, rpcUrl: RPC, lector: CURVAM.crea({ rpcUrl: RPC, topeTx: numEnv("ANTES_CURVA_TOPE", 5000), porPagina: 500, lectores: 2, maxMs: 30000 }),
-    ESTR, ESTRM, estado: P.antes, log: (m) => console.log(m), camara: (m) => S.camaras.get(m) || CERRADAS.get(m) || null, valoraPiscina: antesValora }); console.log(`🕐 comprar en la curva, en papel: encendido (${ANTES.txt().split(" · ")[0]})`); } catch (e) { ANTES = null; console.log(`⚠️ «antes de migrar» no arranca (${e && e.message}): el server sigue sin ello`); } }
+    ESTR, ESTRM, estado: P.antes, log: (m) => console.log(m), camara: (m) => S.camaras.get(m) || CERRADAS.get(m) || null, valoraPiscina: antesValora, real: VIEJA ? null : { compra: antesRealCompra, vende: antesRealVende } }); console.log(`🕐 comprar en la curva, en papel: encendido (${ANTES.txt().split(" · ")[0]})`); } catch (e) { ANTES = null; console.log(`⚠️ «antes de migrar» no arranca (${e && e.message}): el server sigue sin ello`); } }
 setInterval(() => { try { if (ANTES) log(`[SOLANTESSALUD] ${ANTES.txt()}`); } catch (e) {} }, 10 * 60e3);
 const guardaP = () => { try { const tmp = ESTADO_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify({ ...P, ultimas: P.ultimas.slice(0, 300) })); fs.renameSync(tmp, ESTADO_FILE); } catch (e) { } };   // [12-oct] a .tmp y renombrar: con el disco lleno no se pierden las cuentas
 setInterval(guardaP, 60e3);
@@ -844,7 +865,8 @@ const CERRADAS = new Map();
 function papel2De(mint, L) { const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c || !c.lote2) return null; const l = c.lote2;
   let est = null, pap = c.lote2Verdad ?? null; try { if (l.tx != null && c.puntos.length) { if (L > 0) est = lote2Opera(c.puntos, c.precioIni, l.te, l.tx, L).pnl; if (pap == null) pap = lote2Opera(c.puntos, c.precioIni, l.te, l.tx, LOTE2_SOL).pnl; } } catch {}   // [25-oct] el papel aún no está valorado cuando llega el cuadre (1 s después): se calcula igual
   return { papel: pap, estimado: est, lotePapel: LOTE2_SOL, motivo: l.por || null }; }
-function papelDe(mint, L) { const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c) return null;
+function papelDe(mint, L) { try { const pc = ANTES && ANTES.papelReal ? ANTES.papelReal(mint) : null; if (pc) return { papel: pc.pnl || 0, real: pc.pnl != null && pc.lote > 0 ? pc.pnl * L / pc.lote : 0, lotePapel: pc.lote, curva: true, nivel: pc.nivel, motivo: pc.por || null }; } catch {}   // [13-dic] compra de la curva (el modelo, escalado al lote)
+  const c = S.camaras.get(mint) || CERRADAS.get(mint); if (!c) return null;
   // [8-dic] la estrategia nueva: el papel (a ESTR_SOL) y el MODELO al mismo lote que lo real, con las mismas cuentas de verdad (para ver cuánto se aparta lo real)
   const le = c.estr && c.estr.pos; if (le && le.real) { let pap = null, est = null; try { const tx = le.tx != null ? le.tx : (c.puntos.length ? c.puntos[c.puntos.length - 1].t : null); if (tx != null && c.puntos.length) { pap = le.pnl != null ? le.pnl : lote2Opera(c.puntos, c.precioIni, le.te, tx, le.x).pnl; if (L > 0) est = lote2Opera(c.puntos, c.precioIni, le.te, tx, L).pnl; } } catch {}
     return { papel: pap || 0, real: est || 0, lotePapel: le.x, estr: true, nivel: le.nivel, motivo: le.por || null }; }
@@ -1128,7 +1150,7 @@ const atiende = async (req, res) => {
         pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null, hecho: !!l.hecho, nivel: l.nivel, pnl: l.pnl ?? null } : null, sp }); }
     const td = E.tDec.slice().sort((a, b) => a - b), h = Math.max(0.05, (ahora - (E.desde || ahora)) / 3600e3);
     return json({ ahora, sol: ESTR_SOL, dentro: ESTR_DENTRO_S, horas: +h.toFixed(2), encendida: !!ESTR, niveles: E.niveles, vistos: E.vistos, leidas: E.leidas, pasan: E.pasan, abiertas: E.abiertas, tDecMed: td.length ? td[Math.floor(td.length / 2)] : null,
-      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo(), kol: E.kol || null, nuevas: { normas: ESTR_NUEVAS, simrep: ESTR_SIMREP, desde: E.normasDesde || null, antes: E.antesNormas || null, A: E.porNorma.A || 0, B: E.porNorma.B || 0, C: E.porNorma.C || 0, simNuevo: E.simNuevo || 0 }, antes: ANTES ? (() => { const r = ANTES.resumen(); return { ...r, ultimas: undefined, otras: (r.otras || []).map(o => ({ ...o, ultimas: undefined })) }; })() : null }); }
+      creditos: E.creditos, creditosDia: Math.round(E.creditos / h * 24), leeTodas: estrTodas(), tokens: toks, ultimas: E.ultimas.slice(0, 250), real: estrRealVivo(), kol: E.kol || null, nuevas: { normas: ESTR_NUEVAS ? [...ESTR_NUEVAS_SET].join("+") : null, cfg: ESTR_CFG, cfgs: (E.cfgs || []).slice(0, 4), simrep: ESTR_SIMREP, desde: E.normasDesde || null, antes: E.antesNormas || null, A: E.porNorma.A || 0, B: E.porNorma.B || 0, C: E.porNorma.C || 0, simNuevo: E.simNuevo || 0 }, antes: ANTES ? (() => { const r = ANTES.resumen(); return { ...r, ultimas: undefined, otras: (r.otras || []).map(o => ({ ...o, ultimas: undefined })) }; })() : null }); }
   if (req.url.startsWith("/estrategia/curva")) { const q = new URL(req.url, "http://x").searchParams, m = q.get("mint"), desde = +(q.get("desde") ?? -1), c = S.camaras.get(m);
     if (c && !c.fin) { const l = c.estr && c.estr.pos, out = []; for (const p of c.puntos) { const t = Math.round(p.t); if (t >= desde) out.push([t, +p.p.toFixed(2)]); }
       return json({ t0: c.t0, cerrada: false, puntos: out, pos: l ? { te: +l.te.toFixed(1), tx: l.tx != null ? +l.tx.toFixed(1) : null } : null }); }
@@ -1188,7 +1210,7 @@ log(`🟣 GRABADOR DE SOLANA · solo graba (no opera) · cámara ${CAMARA_MIN} m
 log(RESC.arranqueTxt());
 await REAL.init({ log, papelDe, papel2De, lote2: VIEJA && REAL_L2 && LOTE2_SOL > 0 });
 log(`🎯 ESTRATEGIA «fino · medio · ancho»: ${estrTxt()}`);   // [7-dic]
-if (!VIEJA) log(REAL_ESTR ? `💰 la cartera de verdad sigue a la estrategia nueva, nivel «${REAL_ESTR}» (REAL_ESTR): compra cuando el papel abre y vende todo cuando cierra · con el lote REAL y sus seguros · solo si se ARMA desde el panel` : "💰 la cartera de verdad NO sigue a la estrategia nueva (REAL_ESTR=no)");
+if (!VIEJA) log(REAL_ESTR ? `💰 la cartera de verdad sigue a la estrategia nueva (${ESTR_CFG}), nivel «${REAL_ESTR}» (REAL_ESTR), con ${REAL_LOTE_ESTR} SOL por compra · y en la curva, nivel «${ANTES && ANTES.realNivel ? ANTES.realNivel : "no"}» con ${REAL_LOTE_CURVA} SOL (rutas ${REAL_RUTA_CURVA.join(",")}) · compra cuando el papel abre y vende todo cuando cierra · con sus seguros · solo si se ARMA desde el panel` : "💰 la cartera de verdad NO sigue a la estrategia nueva (REAL_ESTR=no)");
 log(VIEJA ? "⚠️ ESTRATEGIA_VIEJA=1: el motor de antes, el 2º lote, F1, el 3er lote y el cazador están ENCENDIDOS" : "🧹 la estrategia de antes (motor del 1er lote, 2º lote, F1, 3er lote y cazador) está APAGADA: ni papel ni órdenes");
 if (VIEJA && LOTE2_SOL > 0) log(`🥈 ${lote2Txt()}`);   // [24-oct]
 if (VIEJA && F1_SOL > 0) log(`🧬 ${f1Txt()}`);   // [25-oct]
