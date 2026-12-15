@@ -113,7 +113,8 @@ export function crea(op) {
     const r4 = norma4Mira(ESTR.E, mint, ahora, M.rellenos(filas)); const quita = M.normas(x, r4.n4); const pasa = quita.length === 0;
     const W = M.compradores(filas), nt = ESTR.nota(W), puesto = pasa && nt ? ESTR.puesto(nt.nota) : null, creador = (+ten.nac || 0) >= 1.991, kol = cuentaKol(W);
     const niv = pasa ? ESTR.niveles({ creador, historia: false, puesto }) : { fino: false, medio: false, ancho: false }; const mejor = niv.fino ? "fino" : niv.medio ? "medio" : niv.ancho ? "ancho" : null;
-    const sen = `creador=${ten.nac}${creador ? "*" : ""} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} top1=${ten.top1 ?? "-"} top5=${ten.top5} seg=${ult.bt - cre} n4=${r4.k}/${r4.fr.toFixed(2)} kol=${kol}`;
+    let em = { vc: null, cart: 0 }; try { em = M.empuje(filas, ult.bt, 30); } catch (e) {}
+    const sen = `creador=${ten.nac}${creador ? "*" : ""} puesto=${puesto != null ? Math.round(puesto * 100) : "-"} nota=${nt ? nt.nota.toFixed(3) : "-"} top1=${ten.top1 ?? "-"} top5=${ten.top5} seg=${ult.bt - cre} n4=${r4.k}/${r4.fr.toFixed(2)} kol=${kol} emp=${em.vc != null ? em.vc.toFixed(2) : "-"}/${em.cart}`;   // [15-dic] emp: en los 30 s anteriores a la lectura, ventas/compras en SOL y carteras distintas (solo se apunta)
     const esFab = FAB && lv === PCT && (r4.fr >= 0.10 || (ten.nac >= 25 && ten.nac <= 50)); if (esFab) F.vistas++;
     if (esFab && !t.completa && t.rs >= 1 && t.rs >= RS(lv) * 0.9 && !t.pos.fab) { const rsF = t.rs, cF = compraCurva(rsF, SOL); const lf = t.pos.fab = { lv, fab: true, tE: Date.now(), rsE: rsF, pE: precioCurva(rsF), u: cF.u, x: cF.x, nivel: "fabrica", niveles: {}, pct: 100 * rsF / 85, kol, pre: traza(filas, ult.bt), pts: [] }; F.abiertas++;
       lf.reloj = setTimeout(() => { if (!lf.hecho && !t.completa) cierraCurva(pda, t, lf, "tiempo"); }, MAX_MIN * 60e3); sigue(pda, t); if (t.completa) migro(pda, t, lf);

@@ -83,6 +83,10 @@ export function empujon(O) {
   const v = [...fw.values()].sort((a, b) => b - a), tot = v.reduce((a, b) => a + b, 0);
   return { fin_top3: v.length ? 100 * (v[0] + (v[1] || 0) + (v[2] || 0)) / tot : null, fin_compradores: v.length };
 }
+// [15-dic] el empujón final limpio: en los últimos s segundos antes de migrar, SOL comprado, SOL vendido y cuántas carteras distintas operan (solo se apunta y lleva su cuenta en papel)
+export function empuje(filas, migBt, s = 30) { let c = 0, v = 0; const w = new Set(); if (migBt == null) return { c: 0, v: 0, vc: null, cart: 0 };
+  for (const r of filas) { if ((r.lado !== 1 && r.lado !== -1) || r.sol == null || r.rs == null || r.sol > 60 || r.bt == null || r.bt <= migBt - s || r.bt > migBt + 2) continue; /* sol > 60: la retirada de la migración, por si viniera sin marcar */ if (r.lado === 1) c += r.sol; else v += r.sol; if (r.w) w.add(r.w); }
+  return { c, v, vc: c > 0 ? v / c : null, cart: w.size }; }
 // curva/gordos.uno: los 3 mayores compradores por SOL, qué parte ponen y en cuántos segundos entran
 export function gordos(O) {
   if (O.length < 3) return { g3_pct: null, g3_span: null };
