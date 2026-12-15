@@ -550,10 +550,13 @@ const recRealE = (c) => c.recRE || (c.recRE = { token: c.mint, symbol: c.sym, po
 const REAL_LOTE_ESTR = numEnv("REAL_LOTE_ESTR", 0.05), REAL_LOTE_CURVA = numEnv("REAL_LOTE_CURVA", 0.01);
 const REAL_RUTA_CURVA = String(process.env.REAL_RUTA_CURVA || "jupiter,pumpportal").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
 const datosRealE = (c, t) => ({ estr: true, lote: REAL_LOTE_ESTR, slot: c.ultSlot ?? null, precioIni: c.precioIni, tTok: t, precioAhora: () => { const q = c.puntos[c.puntos.length - 1]; return q ? 1 + q.p / 100 : null; } });
+const ESTR_KOL_X = Math.max(1, Math.min(5, numEnv("ESTR_KOL_X", 2))), ESTR_KOL_SEG = numEnv("ESTR_KOL_SEG", 180);
 function estrRealCompra(c, t) { const l = c.estr && c.estr.pos; if (!REAL_ESTR || VIEJA || !l || !l.niveles[REAL_ESTR]) return; let r = null; try { r = REAL.resumen(); } catch { return; } if (!r.listo) return;
   if (REAL.dentro && REAL.dentro(c.mint)) { l.real = "curva"; return; }   // [13-dic] ya lo tiene la compra de la curva: no se compra dos veces
   l.real = r.armado ? "sí" : "desarmado"; if (!r.armado) return;
-  try { REAL.encola("compra", recRealE(c), datosRealE(c, t)); } catch (e) { log(`⚠️ estrategia de verdad (compra) ${c.sym}: ${e.message}`); return; }
+  const dR = datosRealE(c, t);   // [15-dic noche] KOL con nombre + curva rápida (< ESTR_KOL_SEG s): esta compra va con el lote real × ESTR_KOL_X (2; con 1 no cambia nada). Tony: «las dos súbelas»
+  if (ESTR_KOL_X > 1 && l.kol >= 1 && l.seg != null && l.seg < ESTR_KOL_SEG && dR.lote > 0) { dR.lote = +(REAL_LOTE_ESTR * ESTR_KOL_X).toFixed(4); l.loteKol = dR.lote; log(`[SOLKOL] sym=${c.sym} mint=${c.mint} compra_real lote=${dR.lote} (×${ESTR_KOL_X} de ${REAL_LOTE_ESTR}) kol=${l.kol} seg=${l.seg}`); }
+  try { REAL.encola("compra", recRealE(c), dR); } catch (e) { log(`⚠️ estrategia de verdad (compra) ${c.sym}: ${e.message}`); return; }
   l.relojReal = setTimeout(() => { try { estrRealVende(c); } catch {} }, Math.max(500, (l.te + ESTR_DENTRO_S) * 1000 - (Date.now() - c.t0))); }
 function estrRealVende(c) { const l = c.estr && c.estr.pos; if (!l || l.real !== "sí" || l.ventaReal) return; l.ventaReal = true; clearTimeout(l.relojReal);
   try { REAL.encola("venta", recRealE(c), datosRealE(c, (Date.now() - c.t0) / 1000)); } catch (e) { log(`⚠️ estrategia de verdad (venta) ${c.sym}: ${e.message}`); } }
@@ -561,7 +564,7 @@ function estrApunta(c, o) { const e = c.estr, E = P.estr; E.ultimas.unshift({ t:
 // 3) la operación en papel: dentro ESTR_DENTRO_S s y fuera; se valora con la piscina de verdad, como el 2º lote
 function estrMira(c, t, p) { const l = c.estr && c.estr.pos; if (!l || c.fin) return; try { if (l.tx != null) { estrValora(c, false); return; } if (t - l.te >= ESTR_DENTRO_S) { l.tx = t; l.por = "tiempo"; estrRealVende(c); estrValora(c, false); } } catch (e) { S.errores++; l.hecho = true; log(`⚠️ estrategia (operación) ${c.sym}: ${e && e.message}`); } }
 function estrValora(c, forzar) { const l = c.estr && c.estr.pos; if (!l || l.tx == null || l.hecho) return; const P0 = c.puntos; const tUlt = P0.length ? P0[P0.length - 1].t : 0; if (!forzar && tUlt < l.tx + RETRASO_S) return;
-  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; if (l.real === "sí") { try { l.loteReal = REAL_LOTE_ESTR; l.modeloReal = +lote2Opera(P0, c.precioIni, l.te, l.tx, l.loteReal).pnl.toFixed(6); P.estr.realModelo = (P.estr.realModelo || 0) + l.modeloReal; P.estr.realN = (P.estr.realN || 0) + 1; } catch {} }   // [8-dic] el modelo al lote de la cartera de verdad, ya con el precio de 1 s después (el del cuadre es aproximado)
+  l.hecho = true; const v = lote2Opera(P0, c.precioIni, l.te, l.tx, l.x), E = P.estr; if (l.real === "sí") { try { l.loteReal = l.loteKol || REAL_LOTE_ESTR; l.modeloReal = +lote2Opera(P0, c.precioIni, l.te, l.tx, l.loteReal).pnl.toFixed(6); P.estr.realModelo = (P.estr.realModelo || 0) + l.modeloReal; P.estr.realN = (P.estr.realN || 0) + 1; } catch {} }   // [8-dic] el modelo al lote de la cartera de verdad, ya con el precio de 1 s después (el del cuadre es aproximado)
   E.abiertas = Math.max(0, E.abiertas - 1); l.pnl = +v.pnl.toFixed(4);
   if (l.kol >= 1 && l.seg != null && l.seg < 180 && l.por === "tiempo") { try { estrKol(c, l, v.pnl); } catch (e) {} }
   for (const k of ["fino", "medio", "ancho"]) if (l.niveles[k]) { const A = E.niveles[k]; A.n++; A.pnl += v.pnl; if (v.pnl > 0) A.gan++; }
