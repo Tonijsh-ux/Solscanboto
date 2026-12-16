@@ -2,138 +2,164 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Estrategia · en vivo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* La misma mesa de noche que «Mesa Solana»: fondo casi negro, paneles, cifras en mono. Lo único que se mueve es el precio. */
-:root{--bg:#06080c;--panel:#0b0f15;--panel2:#10161f;--line:#1b2430;--line2:#263241;--ink:#e6ebf2;--ink2:#9aa6b6;--mut:#5d6a7c;--gain:#35d488;--loss:#ff5a5f;--gold:#ffcf4a;--a1:#4ea8ff;--a4:#a77bff;--a5:#2fe0c2;
-  --f-disp:"Space Grotesk","Segoe UI",system-ui,sans-serif;--f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+/* [16-dic] «Mesa de operaciones»: dos pestañas (Migración · Premigración), el resultado arriba con su curva, velas en el gráfico grande, lista con el trazo de cada compra y barra abajo. */
+:root{--bg:#0a0d12;--panel:#11161e;--panel2:#171d27;--line:#1c2430;--line2:#263241;--ink:#e8edf5;--ink2:#93a0b4;--mut:#7d8a9d;--gain:#2fd08a;--loss:#ff6b6b;--gold:#f5b83d;--a1:#4ea8ff;--a4:#a77bff;--a5:#2fe0c2;
+  --f-disp:"Sora","Segoe UI",system-ui,sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
 *{box-sizing:border-box}html{background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-disp);-webkit-font-smoothing:antialiased;padding:0 14px 40px;max-width:1080px;margin-inline:auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-disp);-webkit-font-smoothing:antialiased;padding:0 14px calc(104px + env(safe-area-inset-bottom));max-width:760px;margin-inline:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 a{color:inherit}button{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
 .gan{color:var(--gain)}.per{color:var(--loss)}.mut{color:var(--mut)}.ink2{color:var(--ink2)}
-
-/* cabecera */
-header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 78%,transparent);padding:14px 0 12px;display:flex;align-items:center;gap:12px}
-header h1{font:700 21px/1.1 var(--f-disp);margin:0;letter-spacing:-.01em;flex:1}
-header h1 small{display:block;font:500 12.5px/1.3 var(--f-disp);color:var(--ink2);margin-top:3px;letter-spacing:0}
-.vivo{display:flex;align-items:center;gap:7px;font:500 12.5px var(--f-mono);color:var(--ink2);border:1px solid var(--line2);border-radius:999px;padding:6px 11px;white-space:nowrap}
-.vivo i{width:8px;height:8px;border-radius:50%;background:var(--gain);box-shadow:0 0 0 0 rgba(53,212,136,.6);animation:late 1.6s infinite}
-.vivo.caido i{background:var(--loss);animation:none}
-@keyframes late{70%{box-shadow:0 0 0 8px rgba(53,212,136,0)}100%{box-shadow:0 0 0 0 rgba(53,212,136,0)}}
-
-/* la cartera de verdad, al lado del papel */
-.real{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin:0 0 14px}
-.real h2{font:600 13px var(--f-disp);margin:0 0 8px;color:var(--ink2);display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
-.real h2 span{font:500 11.5px var(--f-mono);color:var(--mut)}
-.real .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.real .cifras div{min-width:0}.real .cifras b{display:block;font:700 19px/1.1 var(--f-mono);letter-spacing:-.02em}
-.real .cifras small{font:500 11px var(--f-mono);color:var(--mut)}
-.real p{margin:8px 0 0;font:500 12px/1.45 var(--f-mono);color:var(--ink2)}
-.real ul{list-style:none;margin:8px 0 0;padding:0;font:500 12px/1.6 var(--f-mono);color:var(--ink2)}
-.real li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:3px 0}
-.tit6{margin:10px 0 6px;font-size:13px;font-weight:600;color:var(--ink2)}.nota6{margin:-8px 0 14px;font-size:12px;color:var(--ink2)}
-/* los tres niveles */
-.niveles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}
-.niv{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;min-width:0}
-.niv h2{font:600 13px var(--f-disp);margin:0 0 6px;color:var(--ink2);display:flex;justify-content:space-between;gap:6px}
-.niv h2 span{font:500 11.5px var(--f-mono);color:var(--mut)}
-.niv .pnl{font:700 25px/1.05 var(--f-mono);letter-spacing:-.02em}
-.niv .pnl small{font:500 12px var(--f-mono);color:var(--mut);margin-left:3px}
-.niv p{margin:7px 0 0;font:500 12px/1.4 var(--f-mono);color:var(--ink2)}
-@media(max-width:560px){.niveles{grid-template-columns:1fr;gap:8px}.niv{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:2px 10px;padding:10px 13px}.niv h2{display:block;margin:0;font-size:15px;color:var(--ink)}.niv h2 span{display:block;margin-top:2px}.niv .pnl{font-size:21px;text-align:right}.niv p{grid-column:1/-1;margin:2px 0 0;text-align:right}}
-
-h3{font:600 12.5px var(--f-disp);color:var(--ink2);margin:20px 2px 9px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-h3 span{font:500 12px var(--f-mono);color:var(--mut);text-align:right}
-
+header{display:flex;align-items:center;gap:10px;padding:16px 2px 0}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--gold);display:flex;align-items:center;justify-content:center;flex:none}
+header h1{font:700 19px/1.1 var(--f-disp);margin:0;letter-spacing:-.01em;flex:1;min-width:0}
+header h1 small{display:block;font:500 11.5px/1.3 var(--f-mono);color:var(--ink2);margin-top:3px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pild{font:500 12px var(--f-mono);border:1px solid var(--line2);border-radius:999px;padding:7px 12px;white-space:nowrap;color:var(--ink2);display:flex;align-items:center;gap:7px}
+.pild i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.pild.arm{color:var(--gain);border-color:var(--gain)}.pild.arm i{background:var(--gain)}.pild.des{color:var(--gold);border-color:var(--gold)}.pild.des i{background:var(--gold)}.pild.caido{color:var(--loss);border-color:var(--loss)}.pild.caido i{background:var(--loss)}
+.tabs{position:sticky;top:0;z-index:6;background:var(--bg);display:flex;margin:8px 0 14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:14px 4px 12px;min-height:48px;font:600 15px var(--f-disp);color:var(--ink2);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--gold)}
+.vista{display:flex;flex-direction:column;gap:12px}.vista[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.card h2{margin:0 0 10px;font:600 14px var(--f-disp);display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.card h2 span{font:500 11.5px var(--f-mono);color:var(--ink2);text-align:right}
+.hero .et0{font:500 11.5px var(--f-mono);color:var(--ink2)}
+.hero .tot{font:600 38px/1.1 var(--f-mono);letter-spacing:-.03em;margin-top:2px}.hero .tot small{font:500 14px var(--f-mono);color:var(--ink2);margin-left:8px;letter-spacing:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.hero .chips{margin:8px 0 6px}
+.chip{font:500 12px var(--f-mono);background:var(--panel2);border-radius:8px;padding:5px 9px;color:var(--ink)}.chip.v{background:#16251f;color:var(--gain)}.chip.r{background:#2a1a1c;color:var(--loss)}.chip.b{background:none;border:1px solid var(--line);padding:6px 9px}.chip.o{background:none;border:1px solid var(--gold);color:var(--gold)}
+.hero canvas{width:100%;height:120px;display:block}.hero .eje{display:flex;justify-content:space-between;font:500 11px var(--f-mono);color:var(--ink2);padding:2px 2px 0}
+.nivf{display:grid;grid-template-columns:66px 1fr 118px;align-items:center;gap:10px;padding:7px 0}
+.nivf b{font:600 14px var(--f-disp)}.nivf b small{display:block;font:500 10.5px var(--f-mono);color:var(--gold)}
+.nivf .ba{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}.nivf .ba i{display:block;height:100%;border-radius:4px}
+.nivf .de{text-align:right;font-family:var(--f-mono)}.nivf .de b{font:600 14px var(--f-mono);display:block}.nivf .de small{font-size:11px;color:var(--ink2)}
+h3{font:600 14px var(--f-disp);margin:8px 2px 0;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h3 span{font:500 11.5px var(--f-mono);color:var(--ink2);text-align:right}
+.filtros{display:flex;gap:6px;flex-wrap:wrap}
+.filtros button{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-height:40px;font:500 12px var(--f-mono);color:var(--ink2);cursor:pointer}
+.filtros button[aria-pressed=true]{background:var(--gold);color:#0a0d12;border-color:var(--gold);font-weight:600}
+/* la lista: nombre · trazo · resultado */
+.lista{padding:2px 14px}
+.fila2{display:grid;grid-template-columns:minmax(0,1fr) 104px 70px;align-items:center;gap:10px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;min-height:56px;text-align:left;cursor:pointer}
+.fila2:first-child{border-top:0}.fila2[aria-pressed=true] .nm{color:var(--gold)}
+.fila2 .nm{font:600 15px/1.2 var(--f-disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fila2 .sb{font:500 11.5px var(--f-mono);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fila2.real .nm::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);margin-right:6px;vertical-align:middle}
+.ley{font:500 11.5px var(--f-mono);color:var(--ink2);margin:-4px 2px 0}.ley i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);margin-right:6px;vertical-align:middle}
+.fila2 canvas{width:104px;height:40px}.fila2 .rs{font:600 14px var(--f-mono);text-align:right}
+.mas{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;min-height:46px;text-align:center;font:600 14px var(--f-disp);color:var(--gold);cursor:pointer;width:100%}
+.vacio{border:1px dashed var(--line2);border-radius:14px;padding:18px;color:var(--ink2);font-size:14px}
+.cta{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 0}.cta:first-of-type{border-top:0}
+.cta span{flex:1;font-size:13.5px}.cta span small{display:block;font:500 11px/1.4 var(--f-mono);color:var(--ink2)}.cta i{font:500 12px var(--f-mono);color:var(--ink2);font-style:normal;white-space:nowrap}.cta b{font:600 13.5px var(--f-mono);min-width:66px;text-align:right}
 /* el gráfico grande */
-#detalle{background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:13px 13px 10px;margin-bottom:6px}
-#detalle[hidden]{display:none}
-.dcab{display:flex;align-items:flex-start;gap:10px}
-.dcab b{font:700 19px/1.15 var(--f-disp);overflow-wrap:anywhere}
-.dcab .cierra{margin-left:auto;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;min-width:44px;min-height:40px;cursor:pointer}
-.dsub{font:500 12.5px/1.5 var(--f-mono);color:var(--ink2);margin:4px 0 8px}
-.dsub a{text-decoration:underline;text-underline-offset:3px;margin-right:12px}
-#lienzo{width:100%;height:260px;display:block;touch-action:pan-y}
-.dpie{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 12.5px var(--f-mono);color:var(--ink2);margin-top:8px}
-.dpie b{color:var(--ink);font-weight:700}
-
+#detalle{scroll-margin-top:64px;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:14px 14px 12px}#detalle[hidden]{display:none}
+.dcab{display:flex;align-items:flex-start;gap:10px}.dcab b{font:700 20px/1.15 var(--f-disp);overflow-wrap:anywhere;flex:1}
+.dcab .dres{font:600 20px var(--f-mono)}
+.dcab .cierra{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;min-width:44px;min-height:44px;cursor:pointer}
+.dsub{font:500 12px/1.5 var(--f-mono);color:var(--ink2);margin:4px 0 8px}.dsub a{text-decoration:underline;text-underline-offset:3px;margin-right:12px}
+#lienzo{width:100%;height:250px;display:block;touch-action:pan-y}
+.dpie{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 12px var(--f-mono);color:var(--ink2);margin-top:8px}.dpie b{color:var(--ink);font-weight:600}
 /* las fichas en vivo */
 .fichas{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:9px}
-.ficha{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:4px 10px;align-items:center;text-align:left;cursor:pointer;width:100%}
-.ficha:hover{border-color:var(--line2)}.ficha[aria-pressed=true]{border-color:var(--a1);background:var(--panel2)}
-.ficha.dentro{border-color:rgba(255,207,74,.55)}
-.ficha .nom{font:700 15.5px/1.2 var(--f-disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ficha .nom small{font:500 11.5px var(--f-mono);color:var(--mut);margin-left:6px}
+.ficha{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:11px 12px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:4px 10px;align-items:center;text-align:left;cursor:pointer;width:100%}
+.ficha[aria-pressed=true]{border-color:var(--gold);background:var(--panel2)}.ficha.dentro{border-color:rgba(245,184,61,.55)}
+.ficha .nom{font:700 15.5px/1.2 var(--f-disp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ficha .nom small{font:500 11.5px var(--f-mono);color:var(--ink2);margin-left:6px}
 .ficha .est{font:500 12.5px/1.35 var(--f-mono);color:var(--ink2);min-height:17px}
-.ficha .est .et{display:inline-block;border-radius:6px;padding:1px 6px;margin-right:5px;font-weight:700;font-size:11.5px}
-.et.fino{background:rgba(53,212,136,.16);color:var(--gain)}.et.medio{background:rgba(78,168,255,.16);color:var(--a1)}.et.ancho{background:rgba(167,123,255,.18);color:var(--a4)}.et.no{background:rgba(93,106,124,.2);color:var(--ink2)}.et.lee{background:rgba(255,207,74,.14);color:var(--gold)}
+.ficha .est .et,td .et{display:inline-block;border-radius:6px;padding:1px 6px;margin-right:5px;font-weight:700;font-size:11.5px}
+.et.fino{background:rgba(47,208,138,.16);color:var(--gain)}.et.medio{background:rgba(78,168,255,.16);color:var(--a1)}.et.ancho{background:rgba(167,123,255,.18);color:var(--a4)}.et.no{background:rgba(125,138,157,.2);color:var(--ink2)}.et.lee{background:rgba(245,184,61,.14);color:var(--gold)}
 .ficha canvas{width:112px;height:44px;grid-row:1/3;grid-column:2}
-.ficha .pr{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font:500 12px var(--f-mono);color:var(--mut);border-top:1px solid var(--line);padding-top:6px;margin-top:3px}
-.ficha .pr b{font-weight:700}
-.vacio{border:1px dashed var(--line2);border-radius:14px;padding:18px;color:var(--ink2);font-size:14px}
-
-/* las últimas */
-.tabla{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:70vh}
+.ficha .pr{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font:500 12px var(--f-mono);color:var(--ink2);border-top:1px solid var(--line);padding-top:6px;margin-top:3px}.ficha .pr b{font-weight:700}
+/* cartera y registro */
+.real h2{font:600 14px var(--f-disp);margin:0 0 8px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}.real h2 span{font:500 11.5px var(--f-mono);color:var(--ink2)}
+.real .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.real .cifras b{display:block;font:600 19px/1.1 var(--f-mono);letter-spacing:-.02em}.real .cifras small{font:500 11px var(--f-mono);color:var(--ink2)}
+.real p{margin:8px 0 0;font:500 12px/1.5 var(--f-mono);color:var(--ink2)}
+.real ul{list-style:none;margin:8px 0 0;padding:0;font:500 12px/1.6 var(--f-mono);color:var(--ink2)}.real li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:3px 0}
+.tabla{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:auto;max-height:70vh}
 table{width:100%;border-collapse:collapse;font:500 12.5px var(--f-mono)}
 th{position:sticky;top:0;background:var(--panel2);text-align:left;font:600 11.5px var(--f-disp);color:var(--ink2);padding:8px 9px;white-space:nowrap}
-td{padding:9px;border-top:1px solid var(--line);white-space:nowrap}
-td.n,th.n{text-align:right}tr.fila{cursor:pointer}tr.fila:hover td{background:var(--panel2)}
+td{padding:9px;border-top:1px solid var(--line);white-space:nowrap}td.n,th.n{text-align:right}tr.fila{cursor:pointer}
 td .tok{font:600 13.5px var(--f-disp);color:var(--ink)}td.hueco{white-space:normal;line-height:1.5}
 @media(max-width:520px){th:nth-child(4),td:nth-child(4):not(.hueco),th:nth-child(6),td:nth-child(6){display:none}td,th{padding:9px 7px}}
-.filtros{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
-.filtros button{background:var(--panel);border:1px solid var(--line2);border-radius:999px;padding:7px 12px;min-height:38px;font:500 12.5px var(--f-disp);color:var(--ink2);cursor:pointer}
-.filtros button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
-footer{margin-top:22px;font:500 12px/1.6 var(--f-mono);color:var(--mut)}
-footer a{text-decoration:underline;text-underline-offset:3px}
+.notas p{margin:0 0 10px;font:500 12px/1.55 var(--f-mono);color:var(--ink2)}.notas p[hidden]{display:none}
+footer{font:500 12px/1.6 var(--f-mono);color:var(--ink2)}footer a{text-decoration:underline;text-underline-offset:3px}
+/* la barra de abajo */
+.barra{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(736px,calc(100% - 24px));z-index:8;background:#141a23;border:1px solid #242e3d;border-radius:22px;display:flex;padding:8px 6px}
+.barra button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;min-height:48px;color:var(--ink2);font:600 10.5px var(--f-disp);cursor:pointer}
+.barra button[aria-current=page]{color:var(--gold)}
 </style>
 </head>
 <body>
 <header>
-  <h1>Estrategia en vivo<small id="sub">fino · medio · ancho · en papel</small></h1>
-  <div class="vivo" id="vivo" role="status"><i></i><span id="vivot">conectando</span></div>
+  <div class="logo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><polyline points="2,13 7,8 10,11 16,4" fill="none" stroke="#0a0d12" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <h1>Estrategia<small id="sub">en papel</small></h1>
+  <div class="pild" id="vivo" role="status"><i></i><span id="vivot">conectando</span></div>
 </header>
-
-<h3 class="tit6" id="tit1" hidden>Comprando al migrar (como hoy)</h3>
-<section class="niveles" id="niveles" aria-label="Resultado por nivel"></section>
-<p class="nota6" id="nota1" hidden></p>
-<p class="nota6" id="nota4" hidden></p>
-<h3 class="tit6" id="tit2" hidden>Comprando en la curva, antes de migrar</h3>
-<section class="niveles" id="niveles2" hidden aria-label="Resultado por nivel comprando en la curva"></section>
-<p class="nota6" id="nota2" hidden></p>
-<p class="nota6" id="notaFab" hidden></p>
-<p class="nota6" id="notaN5" hidden></p>
-<p class="nota6" id="notaEmp" hidden></p>
-<p class="nota6" id="notaCorte" hidden></p>
-<p class="nota6" id="notaVentas" hidden></p>
-<p class="nota6" id="notaVeto" hidden></p>
-<h3 class="tit6" id="tit3" hidden></h3>
-<section class="niveles" id="niveles3" hidden aria-label="Resultado por nivel comprando antes en la curva"></section>
-<p class="nota6" id="nota3" hidden></p>
-
-<section class="real" id="real" hidden aria-label="La cartera de verdad"></section>
+<div class="tabs" role="tablist" aria-label="Qué estrategia">
+  <button type="button" role="tab" data-v="mig" id="tabM">Migración</button>
+  <button type="button" role="tab" data-v="pre" id="tabP">Premigración</button>
+</div>
 
 <section id="detalle" hidden aria-live="off">
-  <div class="dcab"><b id="dnom"></b><button class="cierra" id="dcierra" aria-label="Cerrar el gráfico">✕</button></div>
+  <div class="dcab"><b id="dnom"></b><span class="dres" id="dres"></span><button class="cierra" id="dcierra" aria-label="Cerrar el gráfico">✕</button></div>
   <div class="dsub" id="dsub"></div>
-  <canvas id="lienzo" aria-label="Precio del token segundo a segundo"></canvas>
+  <canvas id="lienzo" aria-label="Precio del token en velas"></canvas>
   <div class="dpie" id="dpie"></div>
 </section>
 
-<h3>Ahora mismo <span id="ahoran"></span></h3>
-<section class="fichas" id="fichas"></section>
+<main>
+<section class="vista" id="v-mig">
+  <div class="card hero" id="heroM"></div>
+  <div class="card" id="nivM"></div>
+  <div class="card" id="cfgM"></div>
+  <div id="ancM"></div>
+  <h3>Ahora mismo <span id="ahoran"></span></h3>
+  <section class="fichas" id="fichas"></section>
+  <h3>Gráficos de las compras <span>precio desde que migra</span></h3>
+  <div class="filtros" id="filM" role="group" aria-label="Qué compras enseñar"></div>
+  <div class="card lista" id="lisM"></div>
+  <button type="button" class="mas" id="masM" hidden></button>
+  <div class="card" id="ctaM"></div>
+</section>
+<section class="vista" id="v-pre" hidden>
+  <div class="card hero" id="heroP"></div>
+  <div class="card" id="nivP"></div>
+  <div class="card" id="cfgP"></div>
+  <div id="ancP"></div>
+  <h3>Gráficos de las curvas <span>desde que nace hasta la venta</span></h3>
+  <div class="filtros" id="filP" role="group" aria-label="Qué curvas enseñar"></div>
+  <p class="ley"><i></i>comprada de verdad por la cartera</p>
+  <div class="card lista" id="lisP"></div>
+  <button type="button" class="mas" id="masP" hidden></button>
+  <div class="card" id="ctaP"></div>
+</section>
+<section class="vista" id="v-car" hidden>
+  <section class="card real" id="real" aria-label="La cartera de verdad"></section>
+  <div class="vacio" id="sinReal" hidden>La cartera de verdad no está configurada en este server.</div>
+</section>
+<section class="vista" id="v-reg" hidden>
+  <h3>Lo último que ha decidido al migrar <span id="ultn"></span></h3>
+  <div class="filtros" id="filtros" role="group" aria-label="Qué enseñar"></div>
+  <div class="tabla"><table><thead><tr><th>Hora</th><th>Token</th><th>Nivel</th><th>Señales</th><th class="n">Resultado</th><th class="n">Decide</th></tr></thead><tbody id="ult"></tbody></table></div>
+  <div class="card notas"><h2>Las cuentas, con todo el detalle</h2>
+    <p id="nota1" hidden></p><p id="nota4" hidden></p><p id="notaEmp" hidden></p><p id="nota2" hidden></p><p id="notaVentas" hidden></p><p id="notaCorte" hidden></p><p id="notaVeto" hidden></p><p id="notaN5" hidden></p><p id="notaFab" hidden></p><p id="nota3" hidden></p></div>
+  <footer id="pie"></footer>
+</section>
+</main>
 
-<h3>Lo último que ha decidido <span id="ultn"></span></h3>
-<div class="filtros" id="filtros" role="group" aria-label="Qué enseñar"></div>
-<div class="tabla"><table><thead><tr><th>Hora</th><th>Token</th><th>Nivel</th><th>Señales</th><th class="n">Resultado</th><th class="n">Decide</th></tr></thead><tbody id="ult"></tbody></table></div>
-
-<footer id="pie"></footer>
+<nav class="barra" aria-label="Secciones">
+  <button type="button" data-v="mig"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><polyline points="3,15 8,9 12,12 19,5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Migración</button>
+  <button type="button" data-v="pre"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><path d="M3 17 C8 17 9 5 19 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Premigración</button>
+  <button type="button" data-v="car"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><rect x="3" y="6" width="16" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="11.5" r="1.4" fill="currentColor"/></svg>Cartera</button>
+  <button type="button" data-v="reg"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22"><path d="M5 6h12M5 11h12M5 16h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Registro</button>
+</nav>
 
 <script>
 (() => {
@@ -147,8 +173,12 @@ const VOC = 17.584505289, RS0 = 85 - VOC; const verdad = (pct) => ((VOC + Math.s
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 
-let D = null, sel = null, curva = { mint: null, pts: [], pos: null, t0: 0, cerrada: false }, ultOk = 0, filtro = "ops", DENTRO = 296;
-const NOMBRE = { fino: "Fino", medio: "Medio", ancho: "Ancho" };
+
+let D = null, PRE = [], sel = null, selPre = null, curva = { mint: null, pts: [], pos: null, t0: 0, cerrada: false }, ultOk = 0, filtro = "ops", filM = "ops", filP = "todas", verM = 12, verP = 12, DENTRO = 296, vista = "mig";
+const NOMBRE = { fino: "Fino", medio: "Medio", ancho: "Ancho" }, ORDEN = { fino: 0, medio: 1, ancho: 2 };
+try { const h = (location.hash || "").slice(1) || localStorage.getItem("estr-vista"); if (["mig", "pre", "car", "reg"].includes(h)) vista = h; } catch (e) {}
+// el precio de la curva (1 = el de migrar) a partir del % de curva
+const pCurva = (pct) => ((30 + 0.85 * Math.min(pct, 100)) / 115) ** 2;
 
 // ── un trazo de precio en un lienzo pequeño ──
 function chispa(cv, sp, pos) { const r = devicePixelRatio || 1, w = cv.clientWidth || 112, h = cv.clientHeight || 44; if (cv.width !== w * r) { cv.width = w * r; cv.height = h * r; } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
@@ -159,23 +189,40 @@ function chispa(cv, sp, pos) { const r = devicePixelRatio || 1, w = cv.clientWid
   const sube = ys[ys.length - 1] >= 0; g.strokeStyle = sube ? css("--gain") : css("--loss"); g.lineWidth = 1.6; g.lineJoin = "round"; g.beginPath(); sp.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(X(t1), Y(ys[ys.length - 1]), 2.4, 0, 7); g.fill(); }
 
-// ── el gráfico grande, segundo a segundo ──
+
+// un trazo cualquiera [x, precio] con la compra (punto), la migración (raya) y la venta
+function trazo(cv, P, o) { const r = devicePixelRatio || 1, w = cv.clientWidth || 104, h = cv.clientHeight || 40; if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  if (!P || P.length < 2) return; const ys = P.map(q => Math.log(Math.max(q[1], 1e-4))); let a = Math.min(...ys), b = Math.max(...ys); if (b - a < 0.05) { a -= 0.03; b += 0.03; } const x0 = P[0][0], x1 = P[P.length - 1][0];
+  const X = (x) => 3 + (w - 6) * (x - x0) / Math.max(1e-9, x1 - x0), Y = (y) => h - 4 - (h - 8) * (y - a) / (b - a), col = o.col;
+  g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.lineTo(X(x1), h); g.lineTo(X(x0), h); g.closePath(); g.globalAlpha = .12; g.fillStyle = col; g.fill(); g.globalAlpha = 1;
+  if (o.mig != null) { g.strokeStyle = css("--gold"); g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(o.mig), 2); g.lineTo(X(o.mig), h - 2); g.stroke(); g.setLineDash([]); }
+  g.strokeStyle = col; g.lineWidth = 1.7; g.lineJoin = "round"; g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  const punto = (x, relleno) => { let k = 0; for (let i = 0; i < P.length; i++) if (P[i][0] <= x) k = i; g.beginPath(); g.arc(X(P[k][0]), Y(ys[k]), 3.2, 0, 7); g.fillStyle = relleno ? css("--ink") : css("--bg"); g.fill(); g.strokeStyle = css("--ink"); g.lineWidth = 1.4; g.stroke(); };
+  if (o.e != null) punto(o.e, true); if (o.x != null) punto(o.x, false); }
+// la curva acumulada del resultado
+function area(cv, ys) { const r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  if (ys.length < 2) { g.fillStyle = css("--mut"); g.font = "500 11px " + css("--f-mono"); g.fillText("aún sin compras cerradas", 4, 20); return; } let a = Math.min(0, ...ys), b = Math.max(0, ...ys); if (b - a < 0.2) { a -= 0.1; b += 0.1; }
+  const X = (i) => 2 + (w - 4) * i / (ys.length - 1), Y = (y) => h - 6 - (h - 12) * (y - a) / (b - a), col = ys[ys.length - 1] >= 0 ? css("--gain") : css("--loss");
+  g.strokeStyle = css("--line2"); g.lineWidth = 1; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(w, Y(0)); g.stroke(); g.setLineDash([]);
+  g.beginPath(); ys.forEach((y, i) => i ? g.lineTo(X(i), Y(y)) : g.moveTo(X(i), Y(y))); g.lineTo(X(ys.length - 1), Y(0)); g.lineTo(X(0), Y(0)); g.closePath(); g.globalAlpha = .14; g.fillStyle = col; g.fill(); g.globalAlpha = 1;
+  g.strokeStyle = col; g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath(); ys.forEach((y, i) => i ? g.lineTo(X(i), Y(y)) : g.moveTo(X(i), Y(y))); g.stroke(); }
+
+// ── el gráfico grande, en velas. G = { P: [[x, ylog]], t1, pos: { te, tx }, mig, ejeX(x) } ──
+let G = null;
 function grande() { const cv = $("lienzo"), r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
-  const P = curva.pts; g.font = "500 11px " + css("--f-mono"); if (P.length < 2) { g.fillStyle = css("--mut"); g.fillText("esperando el precio…", 10, 22); return; }
-  const mi = 44, md = 8, ms = 10, mb = 22; const t1 = Math.max(P[P.length - 1][0], 60), ys = P.map(q => Math.log(verdad(q[1]))); let a = Math.min(-0.05, ...ys), b = Math.max(0.05, ...ys); const pad = (b - a) * 0.08; a -= pad; b += pad;
-  const X = (t) => mi + (w - mi - md) * t / t1, Y = (y) => ms + (h - ms - mb) * (1 - (y - a) / (b - a));
-  // rejilla: múltiplos del precio de migrar
-  g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle"; const marcas = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50, 100].filter(m => Math.log(m) > a && Math.log(m) < b); const paso = Math.max(1, Math.ceil(marcas.length / 6));
-  marcas.forEach((m, i) => { if (m !== 1 && i % paso) return; const y = Y(Math.log(m)); g.strokeStyle = m === 1 ? css("--line2") : css("--line"); g.setLineDash(m === 1 ? [4, 4] : []); g.beginPath(); g.moveTo(mi, y); g.lineTo(w - md, y); g.stroke(); g.fillStyle = css("--mut"); g.fillText("×" + fN(m, m < 1 ? 2 : m < 10 && m % 1 ? 1 : 0), mi - 6, y); }); g.setLineDash([]);
-  g.textAlign = "center"; g.textBaseline = "alphabetic"; const pt = t1 <= 120 ? 30 : t1 <= 600 ? 60 : t1 <= 1800 ? 300 : 600; for (let t = 0; t <= t1; t += pt) { g.fillStyle = css("--mut"); g.fillText(mmss(t), X(t), h - 6); }
-  // la operación: dentro, en dorado
-  const pos = curva.pos; if (pos && pos.te != null) { const xa = X(pos.te), xb = X(pos.tx != null ? pos.tx : Math.min(t1, pos.te + DENTRO)); g.fillStyle = "rgba(255,207,74,.10)"; g.fillRect(xa, ms, Math.max(1, xb - xa), h - ms - mb);
-    g.strokeStyle = css("--gold"); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(xa, ms); g.lineTo(xa, h - mb); if (pos.tx != null) { g.moveTo(xb, ms); g.lineTo(xb, h - mb); } g.stroke(); g.setLineDash([]);
-    g.fillStyle = css("--gold"); g.textAlign = "left"; g.fillText("compra", xa + 4, ms + 10); if (pos.tx != null) { g.textAlign = "right"; g.fillText("venta", xb - 4, ms + 10); } }
-  const gr = g.createLinearGradient(0, ms, 0, h - mb), sube = ys[ys.length - 1] >= 0, col = sube ? css("--gain") : css("--loss"); gr.addColorStop(0, sube ? "rgba(53,212,136,.22)" : "rgba(255,90,95,.20)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-  g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.lineTo(X(P[P.length - 1][0]), h - mb); g.lineTo(X(P[0][0]), h - mb); g.closePath(); g.fillStyle = gr; g.fill();
-  g.strokeStyle = col; g.lineWidth = 1.8; g.lineJoin = "round"; g.beginPath(); P.forEach((q, i) => { const x = X(q[0]), y = Y(ys[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-  const ux = X(P[P.length - 1][0]), uy = Y(ys[ys.length - 1]); g.fillStyle = col; g.beginPath(); g.arc(ux, uy, 3.4, 0, 7); g.fill(); if (!curva.cerrada) { g.globalAlpha = .25; g.beginPath(); g.arc(ux, uy, 7, 0, 7); g.fill(); g.globalAlpha = 1; } }
+  g.font = "500 11px " + css("--f-mono"); if (!G || G.P.length < 2) { g.fillStyle = css("--mut"); g.fillText("esperando el precio…", 10, 22); return; }
+  const P = G.P, mi = 44, md = 8, ms = 12, mb = 22, x0 = P[0][0], x1 = Math.max(P[P.length - 1][0], G.t1 || 0), ys = P.map(q => q[1]); let a = Math.min(...ys, G.base != null ? G.base - 0.05 : Infinity), b = Math.max(...ys, G.base != null ? G.base + 0.05 : -Infinity); const pad = (b - a) * 0.08 || 0.05; a -= pad; b += pad;
+  const X = (x) => mi + (w - mi - md) * (x - x0) / Math.max(1e-9, x1 - x0), Y = (y) => ms + (h - ms - mb) * (1 - (y - a) / (b - a));
+  g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle"; const marcas = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50, 100].filter(m => Math.log(m) > a && Math.log(m) < b); const paso = Math.max(1, Math.ceil(marcas.length / 6));
+  marcas.forEach((m, i) => { if (m !== 1 && i % paso) return; const y = Y(Math.log(m)); g.strokeStyle = m === 1 ? css("--line2") : css("--line"); g.setLineDash(m === 1 ? [4, 4] : []); g.beginPath(); g.moveTo(mi, y); g.lineTo(w - md, y); g.stroke(); g.fillStyle = css("--mut"); g.fillText("×" + fN(m, m < 0.1 ? 2 : m < 1 ? 2 : m < 10 && m % 1 ? 1 : 0), mi - 6, y); }); g.setLineDash([]);
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = css("--mut"); for (const [x, t] of G.ejeX(x0, x1)) g.fillText(t, Math.min(Math.max(X(x), mi + 14), w - md - 14), h - 6);
+  if (G.mig != null) { g.strokeStyle = css("--gold"); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(G.mig), ms); g.lineTo(X(G.mig), h - mb); g.stroke(); g.setLineDash([]); g.fillStyle = css("--gold"); g.textAlign = "left"; g.fillText("migra", Math.min(X(G.mig) + 4, w - md - 34), ms + 9); }
+  // las velas: se reparte el tiempo en tramos iguales
+  const nb = Math.max(8, Math.min(64, Math.floor((w - mi - md) / 7), P.length - 1)), anc = (w - mi - md) / nb, V = []; let k = 0, prev = ys[0];
+  for (let i = 0; i < nb; i++) { const xa = x0 + (x1 - x0) * i / nb, xb = x0 + (x1 - x0) * (i + 1) / nb, v = []; while (k < P.length && (P[k][0] < xb || i === nb - 1)) { v.push(P[k][1]); k++; } if (!v.length) continue; const o = prev, c = v[v.length - 1]; V.push({ i, o, c, hi: Math.max(o, ...v), lo: Math.min(o, ...v) }); prev = c; }
+  for (const v of V) { const cx = mi + anc * (v.i + 0.5), col = v.c >= v.o ? css("--gain") : css("--loss"); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, Y(v.hi)); g.lineTo(cx, Y(v.lo)); g.stroke(); const ya = Y(Math.max(v.o, v.c)), yb = Y(Math.min(v.o, v.c)); g.fillRect(cx - anc * 0.32, ya, anc * 0.64, Math.max(1.5, yb - ya)); }
+  const marca = (x, letra) => { let j = 0; for (let i = 0; i < P.length; i++) if (P[i][0] <= x) j = i; const px = Math.min(Math.max(X(P[j][0]), mi + 8), w - md - 8), py = Math.min(Math.max(Y(ys[j]), ms + 8), h - mb - 8); g.fillStyle = css("--ink"); g.beginPath(); g.arc(px, py, 8, 0, 7); g.fill(); g.fillStyle = css("--bg"); g.font = "700 10px " + css("--f-mono"); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(letra, px, py + 0.5); g.font = "500 11px " + css("--f-mono"); g.textBaseline = "alphabetic"; };
+  if (G.pos && G.pos.te != null) { marca(G.pos.te, "C"); if (G.pos.tx != null && G.pos.tx <= x1 + 1) marca(G.pos.tx, "V"); } }
 
 // ── qué decir de cada token ──
 function estadoTxt(t) { const p = t.pos, edad = (D.ahora - t.t0) / 1000;
@@ -196,23 +243,77 @@ function pintaReal() { const c = $("real"), r = D.real; if (!r) { c.hidden = tru
   c.append(el("p", null, (r.armado ? "" : "No compra hasta que la armes en el panel" + (r.motivo ? " (" + r.motivo + ")" : "") + ". ") + (falta ? "El saldo no llega para un lote más la reserva de " + r.reserva + " SOL. " : "") + "Hoy " + sg(r.hoy, 4) + " SOL · se desarma sola si pierde " + r.topeDia + " en el día" + (r.dentro ? " · dentro de " + r.dentro : "") + (r.fallos ? " · órdenes fallidas " + r.fallos : "") + (r.latMs != null ? " · orden en " + r.latMs + " ms" : "")));
   if (r.curva) { const k = r.curva; c.append(el("p", null, "Comprando en la curva, nivel «" + (NOMBRE[k.nivel] || k.nivel) + "», " + k.lote + " SOL por compra: " + k.n + (k.n === 1 ? " compra" : " compras") + (k.n ? " · real " + sg(k.real, 4) + " SOL · el papel al mismo lote " + sg(k.modelo, 4) : " (aún ninguna cerrada)") + (k.parada ? " · PARADA por compras fallidas (se vuelve a poner al armar)" : ""))); }
   if (r.ultimos && r.ultimos.length) { const u = el("ul"); for (const q of r.ultimos) { const li = el("li"); li.append(el("span", null, q.sym), el("span", "num", "real " + sg(q.real, 4) + " · papel " + sg(q.modelo, 4))); u.append(li); } c.append(u); } }
-function pintaTres(c, N, lote, extra) { c.textContent = ""; for (const k of ["fino", "medio", "ancho"]) { const a = N[k]; const d = el("div", "niv"); const h = el("h2", null, NOMBRE[k]); h.append(el("span", null, a.n + " compras")); const p = el("div", "pnl num " + (!a.n ? "mut" : a.pnl >= 0 ? "gan" : "per"), sg(a.pnl)); p.append(el("small", null, "SOL"));
-    d.append(h, p, el("p", null, a.n ? fN(100 * a.gan / a.n) + " % ganadas · " + sg(100 * a.pnl / (a.n * lote), 1) + " % por compra" + (extra ? extra(a) : "") : "aún ninguna cerrada")); c.append(d); } }
-function notaCurva(A, cred) { const m = (a) => (a.mit == null ? "" : sg(a.mit)); return "En papel, " + A.sol + " SOL al " + A.pct + " % de la curva · lleva " + fN(A.horas) + " h · cruzan " + A.cruzan + ", pasan las normas " + A.pasan + " · abiertas " + A.abiertas + (A.sinValorar ? " · sin valorar " + A.sinValorar : "") + " · vendiendo la mitad al migrar: fino " + m(A.niveles.fino) + ", medio " + m(A.niveles.medio) + ", ancho " + m(A.niveles.ancho) + " SOL" + (cred ? " · ≈ " + Math.round(cred / 1000) + " mil créditos al día" : ""); }
-function pintaNiveles() { pintaTres($("niveles"), D.niveles, D.sol); const A = D.antes, K = D.kol;
-  $("nota1").hidden = !K; if (K) $("nota1").textContent = "Curva rápida con KOL (en papel): " + K.n + " compras · vendiendo a los 296 s " + sg(K.p296) + " SOL (" + K.g296 + " ganadas) · a los 600 s " + sg(K.p600) + " SOL (" + K.g600 + " ganadas)";
-  const M = D.emp; $("notaEmp").hidden = !M; if (M) $("notaEmp").textContent = "Empujón final limpio, en papel (lo que NO compra la estrategia, pero en los últimos " + M.seg + " s de la curva se vendió menos de " + M.vcMax + " de lo comprado y operaron " + M.cartMin + " carteras o más; vende a los " + D.dentro + " s): " + M.n + " compras · " + M.gan + " ganadas · " + sg(M.pnl) + " SOL" + (M.n ? " · " + sg(100 * M.pnl / (M.n * D.sol), 1) + " % por compra" : "") + " · abiertas " + M.abiertas + " · lleva " + fN(Math.max(0.1, (D.ahora - M.desde) / 3600e3), 1) + " h";
-  const T = D.nuevas; $("nota4").hidden = !(T && T.desde);
-  if (T && T.desde) { const h = Math.max(0.1, (D.ahora - T.desde) / 3600e3), B = T.antes && T.antes.niveles;
-    $("nota4").textContent = "Configuración «" + (T.cfg || "normas nuevas") + "» desde hace " + fN(h, 1) + " h (estas tres cuentas empezaron de cero entonces)" + (T.cfgs && T.cfgs[0] ? " · la anterior («" + T.cfgs[0].cfg + "»): fino " + sg(T.cfgs[0].niveles.fino.pnl) + " (" + T.cfgs[0].niveles.fino.n + "), medio " + sg(T.cfgs[0].niveles.medio.pnl) + " (" + T.cfgs[0].niveles.medio.n + "), ancho " + sg(T.cfgs[0].niveles.ancho.pnl) + " (" + T.cfgs[0].niveles.ancho.n + ") SOL" : "") + (T.normas ? " · quitados por compra ≥ 30 SOL " + T.A + ", por ≥ 400 compradores al final " + T.B + ", por historia saturada " + T.C : "") + (T.simrep ? " · solo cartera con símbolo nuevo " + T.simNuevo : "") + (B ? " · antes de las normas: fino " + sg(B.fino.pnl) + " (" + B.fino.n + "), medio " + sg(B.medio.pnl) + " (" + B.medio.n + "), ancho " + sg(B.ancho.pnl) + " (" + B.ancho.n + ") SOL" : ""); }
-  for (const id of ["tit1", "tit2", "niveles2", "nota2"]) $(id).hidden = !A; const O = A && A.otras && A.otras[0]; for (const id of ["tit3", "niveles3", "nota3"]) $(id).hidden = !O; if (!A) return;
-  $("tit2").textContent = "Comprando en la curva, al " + A.pct + " %"; pintaTres($("niveles2"), A.niveles, A.sol, (a) => " · " + a.mig + " migran"); $("nota2").textContent = notaCurva(A, A.creditosDia);
-  const VQ = A.ventas; $("notaVentas").hidden = !(VQ && VQ.on); if (VQ && VQ.on) $("notaVentas").textContent = "Lo que la curva compra DE VERDAD (" + VQ.nivel + (VQ.corte ? ", con corte" : "") + " y sin ventas fuertes: en los " + VQ.seg + " s antes de leerla se vendió menos de " + VQ.max + " de lo comprado): " + VQ.n + " compras · " + VQ.mig + " migran · " + VQ.gan + " ganadas · " + sg(VQ.pnl) + " SOL" + (VQ.n ? " · " + sg(100 * VQ.pnl / VQ.n, 1) + " % por compra" : "") + " · lo que deja fuera la regla de las ventas: " + VQ.fuera + " compras (" + VQ.ganFuera + " ganadas) · " + sg(VQ.pnlFuera) + " SOL · lleva " + fN(Math.max(0.1, (Date.now() - VQ.desde) / 3600e3), 1) + " h";
-  const VT = A.veto; $("notaVeto").hidden = !(VT && VT.on); if (VT && VT.on) $("notaVeto").textContent = "Veto por nombre en la curva (si una compra se hunde un " + VT.pct + " % o más, ese nombre y esa imagen no se compran DE VERDAD en " + VT.horas + " h): " + VT.hundidas + " hundidas apuntadas · " + VT.enLista + " nombres vetados ahora · ha dejado fuera " + VT.n + " compras (" + VT.gan + " ganadas) que en papel suman " + sg(VT.pnl) + " SOL · lleva " + fN(Math.max(0.1, (Date.now() - VT.desde) / 3600e3), 1) + " h";
-  const CT = A.corte; $("notaCorte").hidden = !CT; if (CT) $("notaCorte").textContent = "Compra en la curva CON CORTE (" + CT.nivel + "; curva de " + CT.seg + " s o más, cartera mayor por debajo del " + CT.top1 + " %" + (CT.sinKol ? ", sin KOL" : "") + (CT.on ? "; es lo que compra DE VERDAD" : "; apagado") + "): " + CT.n + " compras · " + CT.mig + " migran · " + CT.gan + " ganadas · " + sg(CT.pnl) + " SOL" + (CT.n ? " · " + sg(100 * CT.pnl / CT.n, 1) + " % por compra" : "") + " · lo que deja fuera: " + CT.fuera + " compras · " + sg(CT.pnlFuera) + " SOL · lleva " + fN(Math.max(0.1, (Date.now() - CT.desde) / 3600e3), 1) + " h";
-  const N5 = A.cinco; $("notaN5").hidden = !N5; if (N5) $("notaN5").textContent = "Cinco normas en papel (en la curva solo quitan la " + N5.normas.join(", ") + "; compra al " + A.pct + " %, vende como las compras de la curva): " + N5.n + " compras · " + N5.mig + " migran · " + N5.gan + " ganadas · " + sg(N5.pnl) + " SOL · de ellas NUEVAS (la cuenta de hoy no las compra) " + N5.nNue + " · " + sg(N5.pnlNue) + " SOL · abiertas " + N5.abiertas + " · lleva " + fN(Math.max(0.1, (D.ahora - N5.desde) / 3600e3), 1) + " h";
-  const Fb = A.fab; $("notaFab").hidden = !Fb; if (Fb) $("notaFab").textContent = "Fábrica en papel (relleno ≥ 10 % o creador 25–50 %; compra al " + A.pct + " %, vende " + Fb.tVenta + " s después de migrar): " + Fb.n + " compras · " + Fb.mig + " migran · " + Fb.gan + " ganadas · " + sg(Fb.pnl) + " SOL · abiertas " + Fb.abiertas + " · lleva " + fN(Math.max(0.1, (D.ahora - Fb.desde) / 3600e3), 1) + " h";
-  if (O) { $("tit3").textContent = "Comprando en la curva, al " + O.pct + " %"; pintaTres($("niveles3"), O.niveles, O.sol, (a) => " · " + a.mig + " migran"); $("nota3").textContent = notaCurva(O, 0); } }
+
+// ── piezas de las dos pestañas ──
+const incluye = (nivelDeLaCompra, nv) => nivelDeLaCompra != null && ORDEN[nivelDeLaCompra] <= ORDEN[nv];   // la cuenta «ancho» lleva también las de medio y fino
+function hero(c, tit, a, lote, serie, pie) { c.textContent = ""; c.append(el("div", "et0", tit)); const t = el("div", "tot " + (!a.n ? "mut" : a.pnl >= 0 ? "gan" : "per"), sg(a.pnl, 2)); t.append(el("small", null, "SOL")); c.append(t);
+  const ch = el("div", "chips"); if (a.n) { const pc = 100 * a.pnl / (a.n * lote); ch.append(el("span", "chip " + (pc >= 0 ? "v" : "r"), sg(pc, 1) + " % por compra")); } ch.append(el("span", "chip", a.n + (a.n === 1 ? " compra" : " compras"))); if (a.n) ch.append(el("span", "chip", fN(100 * a.gan / a.n) + " % ganan")); if (a.mig != null && a.n) ch.append(el("span", "chip", a.mig + " migran")); c.append(ch);
+  const cv = document.createElement("canvas"); cv.setAttribute("aria-label", "Resultado acumulado"); c.append(cv); const e = el("div", "eje"); e.append(el("span", null, pie[0]), el("span", null, pie[1])); c.append(e); requestAnimationFrame(() => area(cv, serie)); }
+function niveles(c, N, real, extra) { c.textContent = ""; const h = el("h2", null, "Niveles"); h.append(el("span", null, "SOL · compras")); c.append(h); const mx = Math.max(0.01, ...["fino", "medio", "ancho"].map(k => Math.abs(N[k].pnl)));
+  for (const k of ["fino", "medio", "ancho"]) { const a = N[k], f = el("div", "nivf"), b = el("b", null, NOMBRE[k]); if (k === real) b.append(el("small", null, "de verdad")); const ba = el("div", "ba"), i = document.createElement("i"); i.style.width = Math.max(4, 100 * Math.abs(a.pnl) / mx) + "%"; i.style.background = a.pnl >= 0 ? css("--gain") : css("--loss"); ba.append(i);
+    const de = el("div", "de"); de.append(el("b", a.pnl >= 0 ? "gan" : "per", sg(a.pnl, 2)), el("small", null, a.n + (extra ? extra(a) : ""))); f.append(b, ba, de); c.append(f); } }
+function chips(c, tit, L) { c.textContent = ""; c.append(el("h2", null, tit)); const d = el("div", "chips"); for (const x of L) if (x) d.append(el("span", "chip " + (x[1] || "b"), x[0])); c.append(d); }
+function cuentas(c, L) { c.textContent = ""; const h = el("h2", null, "Cuentas de prueba"); h.append(el("span", null, "en papel")); c.append(h); let n = 0;
+  for (const q of L) { if (!q) continue; n++; const f = el("div", "cta"), s = el("span", null, q.t); if (q.s) s.append(el("small", null, q.s)); f.append(s, el("i", null, q.n), el("b", q.p == null ? "mut" : q.p >= 0 ? "gan" : "per", q.p == null ? "–" : sg(q.p, 2))); c.append(f); } if (!n) c.append(el("div", "mut", "Ninguna todavía.")); }
+function botones(c, L, cual, pon) { if (c.children.length) { for (const b of c.children) b.setAttribute("aria-pressed", String(b.dataset.k === cual())); return; } for (const [k, n] of L) { const b = el("button", null, n); b.type = "button"; b.dataset.k = k; b.setAttribute("aria-pressed", String(k === cual())); b.addEventListener("click", () => { pon(k); for (const x of c.children) x.setAttribute("aria-pressed", String(x === b)); pinta(true); }); c.append(b); } }
+const filasEl = new Map();
+function lista(c, mas, L, ver, clave, hazFila, vacio, masTxt, subir) { const vivos = new Set(L.slice(0, ver).map(clave)); for (const [k, e] of filasEl) if (e.parentNode === c && !vivos.has(k)) { e.remove(); filasEl.delete(k); }
+  const v = c.querySelector(".vacio"); if (!L.length) { if (!v) { c.textContent = ""; c.append(el("div", "vacio", vacio)); } mas.hidden = true; return; } if (v) v.remove();
+  L.slice(0, ver).forEach((o, i) => { const k = clave(o); let b = filasEl.get(k); if (!b || b.parentNode !== c) { b = el("button", "fila2"); b.type = "button"; const iz = el("div"); iz.append(el("div", "nm"), el("div", "sb")); b.append(iz, document.createElement("canvas"), el("div", "rs")); filasEl.set(k, b); } if (c.children[i] !== b) c.insertBefore(b, c.children[i] || null); hazFila(b, o); });
+  mas.hidden = L.length <= ver; if (!mas.hidden) { mas.textContent = masTxt(L.length); mas.onclick = subir; } }
+
+// ── Migración ──
+const curvasM = new Map(); let pidiendoM = 0;
+function trazoM(mint, cv, o) { const c = curvasM.get(mint); if (c && c !== 1) { const P = c.puntos.map(q => [q[0], verdad(q[1])]); trazo(cv, P, { col: o.pnl == null ? css("--mut") : o.pnl >= 0 ? css("--gain") : css("--loss"), e: c.pos ? c.pos.te : null, x: c.pos && c.pos.tx != null ? c.pos.tx : null }); return; }
+  if (c === 1 || pidiendoM >= 3) return; curvasM.set(mint, 1); pidiendoM++; fetch("/estrategia/curva?mint=" + encodeURIComponent(mint) + "&desde=-1", { cache: "no-store" }).then(r => r.json()).then(j => { const p = j.puntos || []; const paso = Math.max(1, Math.ceil(p.length / 80)); curvasM.set(mint, { puntos: p.filter((q, i) => i % paso === 0 || i === p.length - 1).filter(q => q[0] <= 620), pos: j.pos || null }); }).catch(() => curvasM.delete(mint)).finally(() => { pidiendoM--; if (D && vista === "mig") pintaMig(); }); }
+function pintaMig() { const nv = (D.real && D.real.nivel) || "ancho", a = D.niveles[nv], T = D.nuevas || {};
+  const ops = D.ultimas.filter(o => o.pnl != null && incluye(o.nivel, nv)).sort((x, y) => x.t - y.t); let s = 0; const serie = [0, ...ops.map(o => (s += o.pnl))];
+  hero($("heroM"), "Resultado al migrar · nivel " + nv + " · papel a " + fN(D.sol, D.sol % 1 ? 2 : 0) + " SOL", a, D.sol, serie, ops.length ? ["últimas " + ops.length + " compras", "ahora"] : ["", ""]);
+  niveles($("nivM"), D.niveles, nv);
+  chips($("cfgM"), "Qué compra de verdad", [[(T.cfg ? "16 normas + " + T.cfg : "16 normas")], ["nivel " + nv], ["vende a los " + D.dentro + " s"], D.real ? ["lote " + (D.real.loteEstr != null ? D.real.loteEstr : D.real.lote)] : null, ["KOL con curva rápida: lote doble"], D.real ? [D.real.armado ? "cartera armada" : "cartera desarmada", D.real.armado ? "v" : "o"] : null]);
+  botones($("filM"), [["ops", "Compradas"], ["gan", "Ganadas"], ["per", "Perdidas"], ["no", "No compró"]], () => filM, (k) => { filM = k; verM = 12; });
+  const L = D.ultimas.filter(o => filM === "ops" ? o.pnl != null : filM === "gan" ? o.pnl > 0 : filM === "per" ? o.pnl != null && o.pnl <= 0 : o.pnl == null);
+  lista($("lisM"), $("masM"), L, verM, (o) => "m" + o.mint, (b, o) => { b.setAttribute("aria-pressed", String(sel === o.mint)); b.onclick = () => elige(o.mint); b.children[0].children[0].textContent = o.sym || o.mint.slice(0, 6);
+    b.children[0].children[1].textContent = (o.nivel || "no entra") + " · " + hora(o.t) + (o.pnl == null && o.no ? " · " + (String(o.no).startsWith("normas_") ? "normas " + o.no.slice(7).replace(/\+/g, ", ") : String(o.no).replace(/_/g, " ")) : "");
+    const rs = b.children[2]; rs.textContent = o.pnl != null ? sg(o.pnl, 2) : "–"; rs.className = "rs " + (o.pnl == null ? "mut" : o.pnl >= 0 ? "gan" : "per"); trazoM(o.mint, b.children[1], o); }, filM === "no" ? "Nada todavía." : "Aún no ha cerrado ninguna compra.", (n) => "Ver más (" + n + ")", () => { verM += 24; pintaMig(); });
+  const K = D.kol, M = D.emp; cuentas($("ctaM"), [K ? { t: "KOL con curva rápida", s: "a los 600 s: " + sg(K.p600, 2), n: K.n, p: K.p296 } : null, M ? { t: "Empujón final limpio", s: "lo que no compra, con ventas < " + M.vcMax + " y ≥ " + M.cartMin + " carteras", n: M.n, p: M.pnl } : null]); }
+
+// ── Premigración ──
+function curvaDe(o) { if (!o.sp || o.sp.length < 2) return null; const sp = o.sp, tE = 0; let P = sp.map(q => [q[0], pCurva(q[1])]), mig = null;
+  if (o.mig) { for (const q of sp) if (q[0] >= 0 && q[1] >= 99.5) { mig = q[0]; break; } if (mig == null) mig = sp[sp.length - 1][0]; P = P.filter(q => q[0] <= mig); P.push([mig, 1]); if (o.px != null) P.push([mig + 317, o.px]); }
+  else if (o.px != null) P.push([sp[sp.length - 1][0] + 1, o.px]);
+  return { P, e: tE, x: P[P.length - 1][0], mig }; }
+const nomP = (o) => o.sym || (o.mint ? o.mint.slice(0, 4) + "…" : "?");
+function pintaPre() { const A = D.antes; if (!A) { for (const id of ["heroP", "nivP", "cfgP", "lisP", "ctaP"]) $(id).textContent = ""; $("heroP").append(el("div", "mut", "La compra en la curva está apagada en este server.")); return; }
+  const VQ = A.ventas, CT = A.corte, nv = (VQ && VQ.nivel) || (CT && CT.nivel) || "medio", a = A.niveles[nv];
+  const ops = PRE.filter(o => o.pnl != null && incluye(o.nivel, nv)).sort((x, y) => x.t - y.t); let s = 0; const serie = [0, ...ops.map(o => (s += o.pnl))];
+  hero($("heroP"), "Resultado en la curva al " + A.pct + " % · nivel " + nv + " · papel a " + fN(A.sol, A.sol % 1 ? 2 : 0) + " SOL", a, A.sol, serie, ops.length ? ["últimas " + ops.length + " compras", "ahora"] : ["", ""]);
+  niveles($("nivP"), A.niveles, nv, (x) => " · " + x.mig + " migran");
+  const k = D.real && D.real.curva; chips($("cfgP"), "Qué compra de verdad", [["curva al " + A.pct + " %"], ["nivel " + nv], A.stop != null ? ["stop −" + fN(A.stop > 1 ? A.stop : A.stop * 100) + " %"] : null, CT && CT.on ? ["curva ≥ " + CT.seg + " s"] : null, CT && CT.on ? ["mayor < " + CT.top1 + " %"] : null, CT && CT.on && CT.sinKol ? ["sin KOL"] : null, VQ && VQ.on ? ["ventas < " + VQ.max] : null, k ? ["lote " + k.lote] : null, D.real ? [D.real.armado ? "cartera armada" : "cartera desarmada", D.real.armado ? "v" : "o"] : null]);
+  botones($("filP"), [["todas", "Todas"], ["mig", "Migran"], ["hun", "Se hunden"], ["real", "De verdad"], ["no", "No compró"]], () => filP, (x) => { filP = x; verP = 12; });
+  const L = PRE.filter(o => filP === "no" ? o.pnl == null && o.no : o.pnl == null ? false : filP === "mig" ? o.mig : filP === "hun" ? o.pnl <= -0.6 : filP === "real" ? o.real : true);
+  lista($("lisP"), $("masP"), L, verP, (o) => "p" + o.mint + o.t, (b, o) => { const key = o.mint + o.t; b.setAttribute("aria-pressed", String(selPre === key)); b.onclick = () => eligePre(o); b.children[0].children[0].textContent = nomP(o);
+    const sb = b.children[0].children[1]; sb.textContent = o.pnl != null ? (o.nivel || "") + " " + (o.mig ? "migra" : o.por === "stop" ? "stop" : o.por || "") + " · " + hora(o.tE || o.t) : hora(o.t) + " · " + (o.no ? (String(o.no).startsWith("normas_") ? "normas " + o.no.slice(7).replace(/\+/g, ", ") : String(o.no).replace(/_/g, " ")) : "no entra"); b.classList.toggle("real", !!o.real);
+    const rs = b.children[2]; rs.textContent = o.pnl != null ? sg(o.pnl, 2) : "–"; rs.className = "rs " + (o.pnl == null ? "mut" : o.pnl >= 0 ? "gan" : "per"); const c = curvaDe(o); if (c) trazo(b.children[1], c.P, { col: o.pnl >= 0 ? css("--gain") : css("--loss"), e: c.e, x: c.x, mig: c.mig }); else trazo(b.children[1], null, {}); },
+    filP === "todas" ? "Aún no ha cerrado ninguna compra de la curva." : "Nada todavía.", (n) => "Ver más (" + n + ")", () => { verP += 24; pintaPre(); });
+  const N5 = A.cinco, Fb = A.fab, VT = A.veto; cuentas($("ctaP"), [VQ && VQ.on ? { t: "Lo que compra de verdad", s: "con corte y ventas < " + VQ.max + " · " + VQ.mig + " migran", n: VQ.n, p: VQ.pnl } : null, VQ && VQ.on ? { t: "Fuera por ventas", s: VQ.ganFuera + " ganadas", n: VQ.fuera, p: VQ.pnlFuera } : null, CT ? { t: "Con corte", s: CT.mig + " migran", n: CT.n, p: CT.pnl } : null, CT ? { t: "Fuera del corte", n: CT.fuera, p: CT.pnlFuera } : null,
+    N5 ? { t: "Cinco normas", s: "las nuevas: " + N5.nNue + " · " + sg(N5.pnlNue, 2), n: N5.n, p: N5.pnl } : null, Fb ? { t: "Fábrica", s: Fb.mig + " migran", n: Fb.n, p: Fb.pnl } : null, VT && VT.on ? { t: "Veto por nombre", s: VT.enLista + " nombres vetados", n: VT.n, p: VT.pnl } : null]); }
+
+// ── las notas largas de antes, ahora en Registro ──
+function notaCurva(A, cred) { const m = (a) => (a.mit == null ? "" : sg(a.mit)); return "En la curva: " + A.sol + " SOL al " + A.pct + " % · lleva " + fN(A.horas) + " h · cruzan " + A.cruzan + ", pasan las normas " + A.pasan + " · abiertas " + A.abiertas + (A.sinValorar ? " · sin valorar " + A.sinValorar : "") + " · vendiendo la mitad al migrar: fino " + m(A.niveles.fino) + ", medio " + m(A.niveles.medio) + ", ancho " + m(A.niveles.ancho) + " SOL" + (cred ? " · ≈ " + Math.round(cred / 1000) + " mil créditos al día" : ""); }
+function pintaNotas() { const A = D.antes, K = D.kol, M = D.emp, T = D.nuevas, pon = (id, txt) => { $(id).hidden = !txt; if (txt) $(id).textContent = txt; };
+  pon("nota1", K ? "KOL con curva rápida: " + K.n + " compras · a los 296 s " + sg(K.p296) + " SOL (" + K.g296 + " ganadas) · a los 600 s " + sg(K.p600) + " SOL (" + K.g600 + " ganadas)" : "");
+  pon("notaEmp", M ? "Empujón final limpio (lo que NO compra la estrategia, pero en los últimos " + M.seg + " s de la curva se vendió menos de " + M.vcMax + " de lo comprado y operaron " + M.cartMin + " carteras o más): " + M.n + " compras · " + M.gan + " ganadas · " + sg(M.pnl) + " SOL · abiertas " + M.abiertas + " · lleva " + fN(Math.max(0.1, (D.ahora - M.desde) / 3600e3), 1) + " h" : "");
+  pon("nota4", T && T.desde ? "Al migrar, configuración «" + (T.cfg || "normas nuevas") + "» desde hace " + fN(Math.max(0.1, (D.ahora - T.desde) / 3600e3), 1) + " h" + (T.normas ? " · quitados por compra ≥ 30 SOL " + T.A + ", por ≥ 400 compradores al final " + T.B + ", por historia saturada " + T.C : "") + (T.simrep ? " · solo cartera con símbolo nuevo " + T.simNuevo : "") : "");
+  if (!A) { for (const id of ["nota2", "notaVentas", "notaCorte", "notaVeto", "notaN5", "notaFab", "nota3"]) $(id).hidden = true; return; }
+  pon("nota2", notaCurva(A, A.creditosDia)); const VQ = A.ventas, CT = A.corte, VT = A.veto, N5 = A.cinco, Fb = A.fab, O = A.otras && A.otras[0];
+  pon("notaVentas", VQ && VQ.on ? "Lo que la curva compra DE VERDAD (" + VQ.nivel + (VQ.corte ? ", con corte" : "") + "; en los " + VQ.seg + " s antes de leerla se vendió menos de " + VQ.max + " de lo comprado): " + VQ.n + " compras · " + VQ.mig + " migran · " + VQ.gan + " ganadas · " + sg(VQ.pnl) + " SOL · fuera por ventas: " + VQ.fuera + " (" + VQ.ganFuera + " ganadas) · " + sg(VQ.pnlFuera) + " SOL · lleva " + fN(Math.max(0.1, (D.ahora - VQ.desde) / 3600e3), 1) + " h" : "");
+  pon("notaCorte", CT ? "Con corte (" + CT.nivel + "; curva de " + CT.seg + " s o más, mayor por debajo del " + CT.top1 + " %" + (CT.sinKol ? ", sin KOL" : "") + (CT.on ? "" : "; apagado") + "): " + CT.n + " compras · " + CT.mig + " migran · " + CT.gan + " ganadas · " + sg(CT.pnl) + " SOL · fuera: " + CT.fuera + " · " + sg(CT.pnlFuera) + " SOL · lleva " + fN(Math.max(0.1, (D.ahora - CT.desde) / 3600e3), 1) + " h" : "");
+  pon("notaVeto", VT && VT.on ? "Veto por nombre (" + VT.horas + " h tras hundirse un " + VT.pct + " %): " + VT.hundidas + " hundidas · " + VT.enLista + " vetados ahora · dejó fuera " + VT.n + " (" + VT.gan + " ganadas) · " + sg(VT.pnl) + " SOL" : "");
+  pon("notaN5", N5 ? "Cinco normas (solo quitan la " + N5.normas.join(", ") + "): " + N5.n + " compras · " + N5.mig + " migran · " + N5.gan + " ganadas · " + sg(N5.pnl) + " SOL · nuevas " + N5.nNue + " · " + sg(N5.pnlNue) + " SOL · abiertas " + N5.abiertas : "");
+  pon("notaFab", Fb ? "Fábrica (relleno ≥ 10 % o creador 25–50 %; vende " + Fb.tVenta + " s después de migrar): " + Fb.n + " compras · " + Fb.mig + " migran · " + Fb.gan + " ganadas · " + sg(Fb.pnl) + " SOL · abiertas " + Fb.abiertas : "");
+  pon("nota3", O ? "Comprando en la curva al " + O.pct + " %: fino " + sg(O.niveles.fino.pnl) + " (" + O.niveles.fino.n + "), medio " + sg(O.niveles.medio.pnl) + " (" + O.niveles.medio.n + "), ancho " + sg(O.niveles.ancho.pnl) + " (" + O.niveles.ancho.n + ") SOL" : ""); }
+
 const fichasEl = new Map();
 function pintaFichas() { const c = $("fichas"); const L = D.tokens.slice().sort((a, b) => ((b.pos && !b.pos.hecho) - (a.pos && !a.pos.hecho)) || b.t0 - a.t0); const vivos = new Set(L.map(t => t.mint));
   for (const [m, e] of fichasEl) if (!vivos.has(m)) { e.remove(); fichasEl.delete(m); }
@@ -235,27 +336,48 @@ function pintaPie() { const h = D.horas; $("sub").textContent = "en papel · " +
   const p = $("pie"); p.textContent = ""; p.append(document.createTextNode("Vistos " + fN(D.vistos) + " · curvas leídas " + fN(D.leidas) + " · pasan las normas " + fN(D.pasan) + " · decide a los " + (D.tDecMed != null ? fN(D.tDecMed, 0) + " s" : "–") + " de migrar · Helius: " + fN(D.creditos) + " créditos en curvas (≈ " + fN(D.creditosDia) + " al día) · lee " + (D.leeTodas ? "todas las curvas" : "solo las que tienen señal") + ". "));
   p.append(el("br"), document.createTextNode("C creador ≥ 2 % · H historia caliente · W buena cartera, y su puesto de 100. El precio es el de verdad, en veces el de migrar. No manda órdenes: son cuentas. ")); const a = el("a", null, "panel"); a.href = "/"; p.append(a); }
 
-function pintaDetalle() { const d = $("detalle"); if (!sel) { d.hidden = true; return; } d.hidden = false; const t = D && D.tokens.find(x => x.mint === sel), o = D && D.ultimas.find(x => x.mint === sel);
-  $("dnom").textContent = (t && t.sym) || (o && o.sym) || sel.slice(0, 8); const s = $("dsub"); s.textContent = ""; for (const [n, u] of [["GMGN", "https://gmgn.ai/sol/token/" + sel], ["pump.fun", "https://pump.fun/coin/" + sel], ["GeckoTerminal", "https://www.geckoterminal.com/solana/tokens/" + sel]]) { const a = el("a", null, n); a.href = u; a.target = "_blank"; a.rel = "noopener"; s.append(a); }
-  const pie = $("dpie"); pie.textContent = ""; const pon = (k, v, cl) => { const sp = el("span", null, k + " "); sp.append(el("b", cl || null, v)); pie.append(sp); };
-  const P = curva.pts; if (P.length) { const x = verdad(P[P.length - 1][1]); pon("precio", "×" + fN(x, 3), x >= 1 ? "gan" : "per"); pon("máximo", "×" + fN(Math.max(...P.map(q => verdad(q[1]))), 2)); pon("edad", mmss(P[P.length - 1][0])); }
+
+// ── el gráfico grande: de una migración (cámara) o de una curva (su trazo) ──
+function ponDetalle() { const d = $("detalle"), anc = vista === "pre" ? $("ancP") : $("ancM"); if (d.previousElementSibling !== anc && (vista === "mig" || vista === "pre")) anc.after(d); }
+function pintaDetalle() { const d = $("detalle"); if (!sel && !selPre) { d.hidden = true; return; } if (vista !== "mig" && vista !== "pre") { d.hidden = true; return; } ponDetalle(); d.hidden = false;
+  const s = $("dsub"), pie = $("dpie"), pon = (k, v, cl) => { const sp = el("span", null, k + " "); sp.append(el("b", cl || null, v)); pie.append(sp); }; s.textContent = ""; pie.textContent = "";
+  const enlaces = (m) => { for (const [n, u] of [["GMGN", "https://gmgn.ai/sol/token/" + m], ["pump.fun", "https://pump.fun/coin/" + m], ["GeckoTerminal", "https://www.geckoterminal.com/solana/tokens/" + m]]) { const a = el("a", null, n); a.href = u; a.target = "_blank"; a.rel = "noopener"; s.append(a); } };
+  if (selPre) { const o = PRE.find(x => x.mint + x.t === selPre); if (!o) { d.hidden = true; return; } $("dnom").textContent = nomP(o); const r = $("dres"); r.textContent = o.pnl != null ? sg(o.pnl, 2) : ""; r.className = "dres " + (o.pnl >= 0 ? "gan" : "per"); enlaces(o.mint);
+    const c = curvaDe(o); G = c ? { P: c.P.map(q => [q[0], Math.log(Math.max(q[1], 1e-4))]), t1: 0, pos: { te: c.e, tx: c.x }, mig: c.mig, base: null, ejeX: (a, b) => [[a, "nace " + mmss(-a) + " antes"], [0, "compra"], [b, c.mig != null ? "venta" : "sale"]] } : null;
+    pon("entra al", fN(o.pct, 1) + " %"); pon("nivel", o.nivel || "–"); pon("sale por", o.mig ? "migrar" : o.por || "–", o.mig ? "gan" : "per"); if (o.px != null) pon("precio de venta", "×" + fN(o.px, 3) + " del de migrar"); if (o.real) pon("", "comprada de verdad", "gan"); if (o.corte === false) pon("", "fuera del corte"); if (o.vc === false) pon("", "fuera por ventas"); grande(); return; }
+  const t = D && D.tokens.find(x => x.mint === sel), o = D && D.ultimas.find(x => x.mint === sel); $("dnom").textContent = (t && t.sym) || (o && o.sym) || sel.slice(0, 8); const r = $("dres"); r.textContent = o && o.pnl != null ? sg(o.pnl, 2) : ""; r.className = "dres " + (o && o.pnl >= 0 ? "gan" : "per"); enlaces(sel);
+  const P = curva.pts; G = { P: P.map(q => [q[0], Math.log(verdad(q[1]))]), t1: 60, pos: curva.pos, mig: null, base: 0, ejeX: (a, b) => { const pt = Math.max(30, Math.ceil(b / 5 / 30) * 30), L = []; for (let x = 0; x <= b; x += pt) L.push([x, mmss(x)]); return L; } };
+  if (P.length) { const x = verdad(P[P.length - 1][1]); pon("precio", "×" + fN(x, 3), x >= 1 ? "gan" : "per"); pon("máximo", "×" + fN(Math.max(...P.map(q => verdad(q[1]))), 2)); pon("edad", mmss(P[P.length - 1][0])); }
   if (t) { const e = estadoTxt(t); pon("estado", e.et + " · " + e.txt, e.va != null ? (e.va >= 0 ? "gan" : "per") : null); pon("señales", senales(t)); if (t.crePct != null) pon("creador", fN(t.crePct, 1) + " %"); if (t.historia && t.con) pon("historia con", t.con); }
   else if (o) { pon("resultado", o.pnl != null ? sg(o.pnl) + " SOL" : String(o.no || "").replace(/_/g, " "), o.pnl != null ? (o.pnl >= 0 ? "gan" : "per") : null); pon("señales", senales(o)); }
   if (curva.cerrada) pon("", "cámara cerrada: curva resumida", "mut"); grande(); }
-function elige(m) { sel = sel === m ? null : m; curva = { mint: sel, pts: [], pos: null, t0: 0, cerrada: false }; pintaDetalle(); if (D) pintaFichas(); if (sel) { pideCurva(); $("detalle").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); } }
-$("dcierra").addEventListener("click", () => elige(sel));
+const suave = () => $("detalle").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
+function elige(m) { selPre = null; sel = sel === m ? null : m; curva = { mint: sel, pts: [], pos: null, t0: 0, cerrada: false }; if (sel && vista !== "mig") ve("mig"); pintaDetalle(); if (D) pinta(true); if (sel) { pideCurva(); suave(); } }
+function eligePre(o) { const k = o.mint + o.t; sel = null; selPre = selPre === k ? null : k; pintaDetalle(); pintaPre(); if (selPre) suave(); }
+$("dcierra").addEventListener("click", () => { sel = null; selPre = null; pintaDetalle(); if (D) pinta(true); });
 for (const [k, n] of [["ops", "Operaciones"], ["pasan", "Pasan las normas"], ["todo", "Todos"]]) { const b = el("button", null, n); b.type = "button"; b.setAttribute("aria-pressed", String(k === filtro)); b.addEventListener("click", () => { filtro = k; for (const x of $("filtros").children) x.setAttribute("aria-pressed", String(x === b)); if (D) pintaUltimas(); }); $("filtros").append(b); }
 
-// ── pedir al server: la lista cada segundo; la curva del elegido, solo los puntos nuevos ──
-let pidiendo = false, pidiendoC = false, vuelta = 0;
+// ── cambiar de pestaña ──
+function ve(v) { vista = v; try { localStorage.setItem("estr-vista", v); } catch (e) {} for (const k of ["mig", "pre", "car", "reg"]) $("v-" + k).hidden = k !== v; for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.v === v)); for (const b of document.querySelectorAll(".barra button")) { if (b.dataset.v === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+  if (v === "pre") sel = null; if (v === "mig") selPre = null; pintaDetalle(); if (D) pinta(true); if (v === "pre") pidePre(true); }
+for (const b of document.querySelectorAll(".tabs button, .barra button")) b.addEventListener("click", () => { ve(b.dataset.v); scrollTo({ top: 0 }); });
+function pinta(todo) { if (!D) return; const r = D.real, v = $("vivo");
+  if (vista === "mig") { pintaFichas(); if (todo) pintaMig(); } else if (vista === "pre") { if (todo) pintaPre(); } else if (vista === "car") { if (todo) { $("real").hidden = !r; $("sinReal").hidden = !!r; if (r) pintaReal(); } } else if (todo) { pintaUltimas(); pintaNotas(); pintaPie(); }
+  if (todo) $("sub").textContent = "papel a " + fN(D.sol, D.sol % 1 ? 2 : 0) + " SOL · lleva " + fN(D.horas, 0) + " h"; }
+
+// ── pedir al server: lo vivo cada segundo; las curvas de la premigración cada 30 s; la curva del elegido, solo los puntos nuevos ──
+let pidiendo = false, pidiendoC = false, pidiendoP = false, vuelta = 0, ultPre = 0;
 async function pide() { if (pidiendo || document.hidden) return; pidiendo = true;
-  try { const r = await fetch("/estrategia/vivo", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); D = await r.json(); DENTRO = D.dentro; ultOk = Date.now(); pintaFichas(); if (vuelta++ % 5 === 0) { pintaNiveles(); pintaReal(); pintaUltimas(); pintaPie(); } if (sel) pintaDetalle(); } catch (e) {} finally { pidiendo = false; } }
+  try { const r = await fetch("/estrategia/vivo", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); D = await r.json(); DENTRO = D.dentro; ultOk = Date.now(); pinta(vuelta++ % 5 === 0); if (sel) pintaDetalle(); } catch (e) {} finally { pidiendo = false; } }
+async function pidePre(ya) { if (pidiendoP || document.hidden || (!ya && Date.now() - ultPre < 30000)) return; pidiendoP = true;
+  try { const r = await fetch("/estrategia/premig", { cache: "no-store" }); if (!r.ok) throw new Error(r.status); const j = await r.json(); PRE = j.ultimas || []; ultPre = Date.now(); if (D && vista === "pre") pintaPre(); } catch (e) {} finally { pidiendoP = false; } }
 async function pideCurva() { if (!sel || pidiendoC || document.hidden || curva.cerrada) return; pidiendoC = true; const m = sel;
   try { const desde = curva.pts.length ? curva.pts[curva.pts.length - 1][0] : -1; const r = await fetch("/estrategia/curva?mint=" + encodeURIComponent(m) + "&desde=" + desde, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); const j = await r.json(); if (m !== sel) return;
     if (j.puntos && j.puntos.length) { if (j.cerrada) curva.pts = j.puntos; else { for (const q of j.puntos) { const u = curva.pts[curva.pts.length - 1]; if (u && u[0] === q[0]) u[1] = q[1]; else curva.pts.push(q); } } } curva.pos = j.pos || null; curva.cerrada = !!j.cerrada; pintaDetalle(); } catch (e) {} finally { pidiendoC = false; } }
-setInterval(() => { pide(); pideCurva(); const s = (Date.now() - ultOk) / 1000, v = $("vivo"); const caido = !ultOk || s > 6; v.classList.toggle("caido", caido); $("vivot").textContent = !ultOk ? "conectando" : caido ? "sin señal " + mmss(s) : "en vivo"; }, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { pide(); pideCurva(); } }); addEventListener("resize", () => { if (D) { pintaFichas(); grande(); } });
-pide();
+setInterval(() => { pide(); pideCurva(); pidePre(false); const s = (Date.now() - ultOk) / 1000, v = $("vivo"), caido = !ultOk || s > 6, arm = D && D.real && D.real.armado;
+  v.className = "pild " + (caido ? "caido" : D && D.real ? (arm ? "arm" : "des") : ""); $("vivot").textContent = !ultOk ? "conectando" : caido ? "sin señal " + mmss(s) : D && D.real ? (arm ? "Armada" : "Desarmada") : "en vivo"; }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { pide(); pideCurva(); pidePre(false); } }); addEventListener("resize", () => { if (D) { pinta(true); grande(); } });
+ve(vista); pide(); pidePre(true);
 })();
 </script>
 </body>
