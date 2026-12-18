@@ -94,6 +94,8 @@ export function gordos(O) {
   const L = [...g.values()].sort((a, b) => b.sol - a.sol).slice(0, 3); if (!L.length || !(tot > 0)) return { g3_pct: null, g3_span: null };
   return { g3_pct: 100 * L.reduce((a, x) => a + x.sol, 0) / tot, g3_span: Math.max(...L.map(x => x.t1)) - Math.min(...L.map(x => x.t1)) };
 }
+// [18-dic] las ráfagas: en cuántos bloques (slots) de la curva hay 4 compras o más a la vez (para el «rescate» de las normas 15 y 11, en papel)
+export function rafagas(O) { const m = new Map(); for (const o of O) if (o.c === 1) m.set(o.slot, (m.get(o.slot) || 0) + 1); let n = 0; for (const v of m.values()) if (v >= 4) n++; return n; }
 // las carteras de relleno (compran ≤ 0,2 SOL en toda la curva) y cuántas carteras compran — para la norma 4
 export function rellenos(rows) { const sol = new Map(); for (const r of rows) if (r.lado === 1) sol.set(r.w, (sol.get(r.w) || 0) + (r.sol || 0)); const ws = []; for (const [w, s] of sol) if (s <= 0.2) ws.push(w); return { ws, n: sol.size }; }
 // los compradores de la curva (para la tabla de carteras)
