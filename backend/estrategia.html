@@ -80,6 +80,7 @@ h3 span{font:500 11.5px var(--f-mono);color:var(--ink2);text-align:right}
 /* cartera y registro */
 .real h2{font:600 14px var(--f-disp);margin:0 0 8px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}.real h2 span{font:500 11.5px var(--f-mono);color:var(--ink2)}
 .real .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.real .cifras b{display:block;font:600 19px/1.1 var(--f-mono);letter-spacing:-.02em}.real .cifras small{font:500 11px var(--f-mono);color:var(--ink2)}
+.ordf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ordf label{flex-basis:100%;font:500 12px var(--f-mono);color:var(--ink2)}.ordf input{flex:1 1 140px;min-width:0;min-height:44px;background:var(--bg,#0a0d12);border:1px solid var(--line);border-radius:10px;padding:0 12px;font:500 15px var(--f-mono);color:var(--ink)}.ordf input:focus-visible,.ordf button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.ordf button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:600 14px var(--f-disp);cursor:pointer}.ordf .ba1{background:var(--gold);color:#0a0d12;border-color:var(--gold)}.ordf button:disabled{opacity:.4;cursor:default}
 .real p{margin:8px 0 0;font:500 12px/1.5 var(--f-mono);color:var(--ink2)}
 .real ul{list-style:none;margin:8px 0 0;padding:0;font:500 12px/1.6 var(--f-mono);color:var(--ink2)}.real li{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:3px 0}
 .tabla{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:auto;max-height:70vh}
@@ -142,6 +143,11 @@ footer{font:500 12px/1.6 var(--f-mono);color:var(--ink2)}footer a{text-decoratio
 </section>
 <section class="vista" id="v-car" hidden>
   <section class="card real" id="real" aria-label="La cartera de verdad"></section>
+  <section class="card real orden" id="orden" aria-label="Armar y desarmar" hidden>
+    <h2>Armar y desarmar<span id="ordenEstado"></span></h2>
+    <div class="ordf"><label for="claveP">Clave del panel</label><input id="claveP" type="password" autocomplete="current-password" placeholder="clave" inputmode="text"><button type="button" id="bArmar" class="ba1">Armar</button><button type="button" id="bDesarmar" class="ba2">Desarmar</button></div>
+    <p id="ordenMsg" role="status">La clave es la misma del panel (PANEL_CLAVE). No se guarda en esta página.</p>
+  </section>
   <div class="vacio" id="sinReal" hidden>La cartera de verdad no está configurada en este server.</div>
 </section>
 <section class="vista" id="v-reg" hidden>
@@ -235,12 +241,17 @@ function estadoTxt(t) { const p = t.pos, edad = (D.ahora - t.t0) / 1000;
   return { et: "grabando", cls: "no", txt: t.veto ? String(t.veto) : "solo se graba" }; }
 const senales = (t) => (t.creador ? "C" : "·") + (t.historia ? "H" : "·") + (t.puesto != null && t.puesto >= 80 ? "W" : "·") + (t.puesto != null ? " " + t.puesto : "");
 
-function pintaReal() { const c = $("real"), r = D.real; if (!r) { c.hidden = true; return; } c.hidden = false; c.textContent = "";
+async function orden(ruta) { const caja = $("ordenMsg"), campo = $("claveP"), clave = campo.value.trim(); if (!clave) { caja.textContent = "Pon la clave del panel."; campo.focus(); return; }
+  if (ruta === "/armar" && !confirm("¿Armar el bot? Empezará a comprar con dinero de verdad.")) return; caja.textContent = "Enviando…";
+  try { const r = await fetch(ruta, { method: "POST", headers: { "x-panel": "1", "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ clave }) }); const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch (e) {} caja.textContent = j && j.msg ? j.msg : "El server no entendió la orden."; if (j && j.ok) campo.value = ""; pide(); }
+  catch (e) { caja.textContent = "No se pudo enviar la orden. Mira si hay conexión y vuelve a probar."; } }
+$("bArmar").addEventListener("click", () => orden("/armar")); $("bDesarmar").addEventListener("click", () => orden("/desarmar"));
+function pintaReal() { const c = $("real"), r = D.real; { const o = $("orden"); o.hidden = !r; if (r) { $("ordenEstado").textContent = r.armado ? "ARMADA" : "desarmada"; $("bArmar").disabled = !!r.armado; $("bDesarmar").disabled = !r.armado; } } if (!r) { c.hidden = true; return; } c.hidden = false; c.textContent = "";
   const h = el("h2", null, "Cartera de verdad · sigue «" + (NOMBRE[r.nivel] || r.nivel) + "»"); h.append(el("span", null, (r.armado ? "ARMADA" : "desarmada") + (r.simulado ? " · simulada" : "") + " · " + (r.cartera || "") + " · saldo " + (r.saldo != null ? fN(r.saldo, 3) : "?") + " SOL · lote " + (r.loteEstr != null ? r.loteEstr : r.lote)));
   const g = el("div", "cifras"), dif = r.real - r.modelo; const caja = (v, t, cls) => { const d = el("div"); d.append(el("b", "num " + cls, v), el("small", null, t)); return d; };
   g.append(caja(sg(r.real, 4), "real · " + r.n + (r.n === 1 ? " compra" : " compras"), !r.n ? "mut" : r.real >= 0 ? "gan" : "per"), caja(sg(r.modelo, 4), "el papel al mismo lote", !r.n ? "mut" : r.modelo >= 0 ? "gan" : "per"), caja(sg(dif, 4), "diferencia" + (r.metido > 0 ? " · " + sg(100 * dif / r.metido, 1) + " %" : ""), !r.n ? "mut" : dif >= 0 ? "gan" : "per"));
   c.append(h, g); const falta = r.saldo != null && r.saldo < (r.loteEstr != null ? r.loteEstr : r.lote) + r.reserva;
-  c.append(el("p", null, (r.armado ? "" : "No compra hasta que la armes en el panel" + (r.motivo ? " (" + r.motivo + ")" : "") + ". ") + (falta ? "El saldo no llega para un lote más la reserva de " + r.reserva + " SOL. " : "") + "Hoy " + sg(r.hoy, 4) + " SOL · se desarma sola si pierde " + r.topeDia + " en el día" + (r.dentro ? " · dentro de " + r.dentro : "") + (r.fallos ? " · órdenes fallidas " + r.fallos : "") + (r.latMs != null ? " · orden en " + r.latMs + " ms" : "")));
+  c.append(el("p", null, (r.armado ? "" : "No compra hasta que la armes (aquí debajo o en el panel)" + (r.motivo ? " (" + r.motivo + ")" : "") + ". ") + (falta ? "El saldo no llega para un lote más la reserva de " + r.reserva + " SOL. " : "") + "Hoy " + sg(r.hoy, 4) + " SOL · se desarma sola si pierde " + r.topeDia + " en el día" + (r.dentro ? " · dentro de " + r.dentro : "") + (r.fallos ? " · órdenes fallidas " + r.fallos : "") + (r.latMs != null ? " · orden en " + r.latMs + " ms" : "")));
   if (r.curva) { const k = r.curva; c.append(el("p", null, "Comprando en la curva, nivel «" + (NOMBRE[k.nivel] || k.nivel) + "», " + k.lote + " SOL por compra: " + k.n + (k.n === 1 ? " compra" : " compras") + (k.n ? " · real " + sg(k.real, 4) + " SOL · el papel al mismo lote " + sg(k.modelo, 4) : " (aún ninguna cerrada)") + (k.parada ? " · PARADA por compras fallidas (se vuelve a poner al armar)" : ""))); }
   if (r.ultimos && r.ultimos.length) { const u = el("ul"); for (const q of r.ultimos) { const li = el("li"); li.append(el("span", null, q.sym), el("span", "num", "real " + sg(q.real, 4) + " · papel " + sg(q.modelo, 4))); u.append(li); } c.append(u); } }
 
