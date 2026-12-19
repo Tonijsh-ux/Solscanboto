@@ -76,12 +76,15 @@ export function crea(op = {}) {
   async function leeYa(mint, d) {
     const t0 = Date.now(), hasta = t0 + MAX_MS; const tMig = Math.round(d.tMig);
     const desde = (d.seg != null && !d.tope) ? tMig - d.seg - 600 : tMig - 3 * 86400;
+    // [19-dic] LECTURA LIMPIA (d.limpia + d.pda): se pide por la CUENTA DE LA CURVA y solo lo que mueve el token (filters.tokenTransfer). Quita el ruido de los bots que tocan la curva sin operar
+    //   (probado el 18-dic con 5 curvas cortadas: 28.635 → 1.513 transacciones, mismas normas). La hora de creación viene de la lectura normal (d.creacionBt).
+    const limpia = !!(d.limpia && d.pda), dir = limpia ? d.pda : mint;
     let token = null, sitio = null, creacionBt = null, n = 0, creditos = 0, cortada = false; const filas = [];
     for (let pag = 0; pag < 100; pag++) {
-      const opts = { transactionDetails: "full", encoding: "jsonParsed", maxSupportedTransactionVersion: 1, limit: POR_PAGINA, sortOrder: "asc", commitment: "finalized", filters: { status: "succeeded", blockTime: { gte: Math.floor(desde), lte: Math.ceil(tMig + 2) } } };
+      const opts = { transactionDetails: "full", encoding: "jsonParsed", maxSupportedTransactionVersion: 1, limit: POR_PAGINA, sortOrder: "asc", commitment: "finalized", filters: { status: "succeeded", blockTime: { gte: Math.floor(desde), lte: Math.ceil(tMig + 2) }, ...(limpia ? { tokenTransfer: { mint } } : {}) } };
       if (token) opts.paginationToken = token;
-      const r = await llamada([mint, opts], hasta); const data = (r && r.data) || []; creditos += coste(data.length); S.creditos += coste(data.length);
-      if (pag === 0) { if (!data.length) return { estado: "vacía", n: 0, creditos, ms: Date.now() - t0 }; sitio = sitioCurva(data, mint); creacionBt = data[0].blockTime ?? null; }
+      const r = await llamada([dir, opts], hasta); const data = (r && r.data) || []; creditos += coste(data.length); S.creditos += coste(data.length);
+      if (pag === 0) { if (!data.length) return { estado: "vacía", n: 0, creditos, ms: Date.now() - t0 }; sitio = limpia ? d.pda : sitioCurva(data, mint); creacionBt = limpia && d.creacionBt != null ? d.creacionBt : (data[0].blockTime ?? null); }
       for (const tx of data) filas.push(decodifica(tx, mint, sitio, "curva"));
       n += data.length; token = r && r.paginationToken;
       if (!token || !data.length) break;
@@ -91,7 +94,7 @@ export function crea(op = {}) {
     for (const x of filas) if ((d.firma && x.sig === d.firma) || (x.lado === -1 && x.sol > 20 && x.rs != null && x.rs < 1)) x.lado = 2;   // 2 = la migración (igual que el rescate)
     const ras = rasgos(filas, creacionBt, tMig, d.creador || null);
     if (!ras) return { estado: "sin compras", n, creditos, ms: Date.now() - t0, sitio };
-    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, sitio, creacionBt, filas: d.conFilas ? filas : undefined };   // [7-dic] conFilas: la estrategia «fino · medio · ancho» necesita las filas (normas y carteras)
+    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, sitio, creacionBt, limpia, filas: d.conFilas ? filas : undefined };   // [7-dic] conFilas: la estrategia «fino · medio · ancho» necesita las filas (normas y carteras)
   }
   function bombea() {
     while (S.activas < LECTORES && cola.length) { const it = cola.shift(); S.enCola = cola.length; S.activas++;
