@@ -501,9 +501,14 @@ function estrEmpieza0(c) { if (!ESTR || c.estr || c.fin) return; const n = c.nac
   c.estr = { creador: (+n.creadorPct || 0) >= 1.991, hist: h, simRep: sr, estado: "espera" };
   if (!(estrTodas() || c.estr.creador || h.caliente)) { c.estr.estado = "sin leer"; E.noLeidas++; return; }
   c.estr.timer = setTimeout(() => estrLee(c, 0), Math.max(0, ESTR_CURVA_T * 1000 - (Date.now() - c.t0))); }
+// [20-dic] LAS CURVAS LEÍDAS SE GUARDAN (Tony: «el server no lo guarda… siempre estamos gastando el doble»): las filas que el server ya ha pagado
+//   (al 75 % y al migrar; también la relectura limpia) van al volumen, carpeta leidas/, y se bajan con lo demás (/rescate/f/leidas/…). No gasta créditos.
+const GUARDA_LEIDAS = process.env.GUARDA_LEIDAS !== "0"; const LEIDAS_COLS = ["slot", "idx", "bt", "w", "lado", "sol", "tok", "rs", "rt"];
+function guardaLeida(mint, que, r, mas) { try { if (!GUARDA_LEIDAS || !RESC || !RESC.guarda || !mint || !r || !r.filas || !r.filas.length) return;
+    RESC.guarda("leidas", `${mint}.${que}.json.gz`, { mint, que, t: Date.now(), sitio: r.sitio || null, creacionBt: r.creacionBt ?? null, cortada: !!r.cortada, limpia: !!r.limpia, n: r.n ?? r.filas.length, creditos: r.creditos ?? null, ...(mas || {}), cols: LEIDAS_COLS, rows: r.filas.map(f => [f.slot, f.idx, f.bt, f.w, f.lado, f.sol, f.tok, f.rs, f.rt]) }); } catch (e) {} }
 function estrLee(c, intento) { if (c.fin || !c.estr) return; c.estr.estado = "leyendo"; const n = c.nac || {};
   CURVAE.lee(c.mint, { tMig: c.t0 / 1000, seg: n.seg ?? null, tope: !!n.txsCurvaTope, firma: c.firma || null, creador: c.creador || null, conFilas: true })
-    .then(r => estrRelee(c, r)).then(r => { try { estrDecide(c, r || { estado: "error" }, intento); } catch (e) { S.errores++; c.estr.estado = "error"; log(`⚠️ estrategia ${c.sym}: ${e && e.message}`); } try { estrCompara(c, r); } catch (e) {} })
+    .then(r => estrRelee(c, r)).then(r => { guardaLeida(c.mint, r && r.rescatada ? "migL" : "mig", r, { t0: c.t0, sym: c.sym }); try { estrDecide(c, r || { estado: "error" }, intento); } catch (e) { S.errores++; c.estr.estado = "error"; log(`⚠️ estrategia ${c.sym}: ${e && e.message}`); } try { estrCompara(c, r); } catch (e) {} })
     .catch(e => { c.estr.estado = "error"; log(`⚠️ estrategia (curva) ${c.sym}: ${e && e.message}`); }); }
 // [19-dic] CURVAS CORTADAS (Tony: «sí»): si la lectura normal llega al tope, se vuelve a leer «limpia» (por la cuenta de la curva y solo lo que mueve el token). Si sale entera, se decide con ella,
 //   pero SOLO EN PAPEL (cuenta «cortada»): la cartera de verdad no compra estas todavía. LIMPIA=0 lo apaga.
@@ -714,7 +719,7 @@ function antesRealVende(mint, o) { const c = S.camaras.get(mint) || CERRADAS.get
   const rec = o && o.migrado && c && c.pool ? { token: mint, symbol: c.sym, pool: c.pool, pumpswap: c.esPumpSwap, puntos: c.puntos } : recCurva(mint);
   REAL.encola("venta", rec, { curva: true, precioAhora: () => null }); }
 let ANTES = null; if (ANTES_ON) { try { P.antes = P.antes && P.antes.niveles ? P.antes : {}; ANTES = ANTESM.crea({ wsUrl: HELIUS_WS, rpcUrl: RPC, lector: CURVAM.crea({ rpcUrl: RPC, topeTx: numEnv("ANTES_CURVA_TOPE", 5000), porPagina: 500, lectores: 2, maxMs: 30000 }),
-    ESTR, ESTRM, estado: P.antes, log: (m) => console.log(m), camara: (m) => S.camaras.get(m) || CERRADAS.get(m) || null, valoraPiscina: antesValora, real: VIEJA ? null : { compra: antesRealCompra, vende: antesRealVende } }); console.log(`🕐 comprar en la curva, en papel: encendido (${ANTES.txt().split(" · ")[0]})`); } catch (e) { ANTES = null; console.log(`⚠️ «antes de migrar» no arranca (${e && e.message}): el server sigue sin ello`); } }
+    ESTR, ESTRM, estado: P.antes, guarda: guardaLeida, log: (m) => console.log(m), camara: (m) => S.camaras.get(m) || CERRADAS.get(m) || null, valoraPiscina: antesValora, real: VIEJA ? null : { compra: antesRealCompra, vende: antesRealVende } }); console.log(`🕐 comprar en la curva, en papel: encendido (${ANTES.txt().split(" · ")[0]})`); } catch (e) { ANTES = null; console.log(`⚠️ «antes de migrar» no arranca (${e && e.message}): el server sigue sin ello`); } }
 setInterval(() => { try { if (ANTES) log(`[SOLANTESSALUD] ${ANTES.txt()}`); } catch (e) {} }, 10 * 60e3);
 const guardaP = () => { try { const tmp = ESTADO_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify({ ...P, ultimas: P.ultimas.slice(0, 300) })); fs.renameSync(tmp, ESTADO_FILE); } catch (e) { } };   // [12-oct] a .tmp y renombrar: con el disco lleno no se pierden las cuentas
 setInterval(guardaP, 60e3);

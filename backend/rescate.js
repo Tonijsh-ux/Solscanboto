@@ -30,14 +30,14 @@
 import fs from "fs"; import path from "path"; import zlib from "zlib"; import { Worker } from "worker_threads"; import { pipeline } from "stream/promises"; import { fileURLToPath } from "url";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const CARPETAS = ["curva", "swaps", "rotos", "extras", "registro", "fichas"];
+const CARPETAS = ["curva", "swaps", "rotos", "extras", "registro", "fichas", "leidas"];   // [20-dic] leidas: las curvas que el server YA leyó (al 75 % y al migrar), para no pagarlas otra vez
 const REL_OK = /^(curva|swaps|rotos|extras|registro|fichas)\/[A-Za-z0-9._-]{1,120}$/;
 const dia = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);   // el día en UTC (el presupuesto cuenta desde las 00:00 UTC = 2:00 en Madrid)
 const fmt = (n) => Math.round(n).toLocaleString("es-ES");
 const FIN = /^(ok|cortada|ya estaba|vacía|sin piscina)/;   // fases acabadas (no se repiten)
 
 // un rescate que no hace nada (si el de verdad no puede arrancar, el server sigue igual)
-export function nulo() { const n = () => {}; return { activo: false, dir: null, linea: n, encola: () => null, atiende: async () => false, resumen: () => ({ activo: false }), saludTxt: () => "🧾 rescate no disponible", arranqueTxt: () => "🧾 RESCATE no disponible", gastoHoy: () => 0, cierra: n, despacha: n, _estado: () => ({}) }; }
+export function nulo() { const n = () => {}; return { activo: false, dir: null, guarda: () => false, guardadas: () => ({ n: 0, mb: 0 }), linea: n, encola: () => null, atiende: async () => false, resumen: () => ({ activo: false }), saludTxt: () => "🧾 rescate no disponible", arranqueTxt: () => "🧾 RESCATE no disponible", gastoHoy: () => 0, cierra: n, despacha: n, _estado: () => ({}) }; }
 
 export function crea(op = {}) {
   const E_ = op.env || process.env; const log = op.log || ((m) => console.log(m));
@@ -98,6 +98,10 @@ export function crea(op = {}) {
   const apuntaBajado = (rel) => { const k = rel + "|" + (IDX.get(rel) || [0])[0]; if (BAJADOS.has(k)) return; BAJADOS.add(k); fs.appendFile(F_BAJ, k + "\n", () => {}); };
   const bajado = (rel) => { const v = IDX.get(rel); return !!v && BAJADOS.has(rel + "|" + v[0]); };
   const usado = () => { let b = 0; for (const [, v] of IDX) b += v[0]; return b; };
+  // [20-dic] guardar algo que el server ya tiene en la mano (no gasta créditos): comprimido, sin parar al server, y apuntado en el índice
+  let guardadas = 0, guardadasB = 0;
+  function guardaFichero(carpeta, nombre, obj) { try { if (!CARPETAS.includes(carpeta) || !/^[\w.-]+$/.test(nombre) || discoJusto()) return false; const rel = carpeta + "/" + nombre, f = path.join(DIR, rel);
+      zlib.gzip(Buffer.from(JSON.stringify(obj)), { level: 6 }, (e, buf) => { if (e) return; fs.writeFile(f + ".tmp", buf, (e2) => { if (e2) return; fs.rename(f + ".tmp", f, (e3) => { if (e3) return; apuntaFichero(rel); guardadas++; guardadasB += buf.length; }); }); }); return true; } catch { return false; } }
   function disco() { try { const s = fs.statfsSync(DIR); return { libre: s.bavail * s.bsize, tam: s.blocks * s.bsize }; } catch { return { libre: null, tam: null }; } }
   const umbrales = (tam) => tam ? { critico: Math.min(300e6, tam * 0.08), objetivo: Math.min(600e6, tam * 0.15) } : { critico: 300e6, objetivo: 600e6 };
   function discoJusto() { const D = disco(); return D.libre != null && D.libre < umbrales(D.tam).critico; }
@@ -109,7 +113,7 @@ export function crea(op = {}) {
     const limite = Math.min(MAX_GB * 1e9, D.tam ? D.tam * 0.7 : Infinity); let total = usado();
     const falta = () => total > 0.9 * limite || (D.libre != null && D.libre < U.objetivo);
     if (!(total > limite || (D.libre != null && D.libre < U.critico))) { if (borrados) log(`🧹 rescate: borro ${borrados} ficheros del registro de hace más de ${REG_DIAS} días`); return; }
-    const hoyR = REG.dia ? regRel(REG.dia) : null; const esTok = (rel) => /^(curva|swaps|rotos|extras)\//.test(rel);
+    const hoyR = REG.dia ? regRel(REG.dia) : null; const esTok = (rel) => /^(curva|swaps|rotos|extras|leidas)\//.test(rel);
     const L = [...IDX].filter(([rel]) => rel !== hoyR).sort((a, b) => a[1][1] - b[1][1]);
     // 1º lo de los tokens ya bajado al PC; 2º el registro y las fichas ya bajados (de hace más de 7 días); 3º (si no queda otra) lo de los tokens sin bajar
     for (const [rel, v] of L) { if (!falta()) break; if (esTok(rel) && bajado(rel)) { total -= v[0]; borra(rel, v); } }
@@ -281,7 +285,7 @@ export function crea(op = {}) {
       ultimos7: Object.entries(E.dias).sort().slice(-7).map(([d, x]) => ({ dia: d, creditos: x.creditos, fichas: x.fichas, curva: x.curva, piscina: x.piscina })) }; }
   const atrasadosTxt = () => E.atrasadosTotal ? ` · atrasados ${fmt(E.atrasadosHechos || 0)} de ${fmt(E.atrasadosTotal)} (en la cola ${fmt(cola.filter(j => j.t && j.t.grupo === "atrasado").length)})` : "";
   function saludTxt() { if (!ON) return `🧾 rescate apagado${REG_ON ? " · registro en el disco sí" : ""}`; const h = E.dias[dia()] || {};
-    return `🧾 rescate: hoy ${h.fichas || 0} fichas (curva ${h.curva || 0} · piscina ${h.piscina || 0}) · ${fmt(h.creditos || 0)} de ${fmt(presupuestoHoy())} créditos (lo que sobra de ${fmt(TOPE_MES)} al mes con el server gastando ≈${fmt(vivo())}/día) · cola ${cola.length}${enCurso.size ? ` (${enCurso.size} en marcha)` : ""}${atrasadosTxt()} · ${(usado() / 1e9).toFixed(2)} GB${pausado() ? ` · ⏸️ PAUSADO: ${E.pausaMotivo}` : ""}${VOLATIL ? " · ⚠️ sin volumen /data: se pierde al reiniciar" : ""}`; }
+    return `🧾 curvas leídas guardadas desde el arranque: ${guardadas} (${(guardadasB / 1e6).toFixed(1)} MB) · rescate: hoy ${h.fichas || 0} fichas (curva ${h.curva || 0} · piscina ${h.piscina || 0}) · ${fmt(h.creditos || 0)} de ${fmt(presupuestoHoy())} créditos (lo que sobra de ${fmt(TOPE_MES)} al mes con el server gastando ≈${fmt(vivo())}/día) · cola ${cola.length}${enCurso.size ? ` (${enCurso.size} en marcha)` : ""}${atrasadosTxt()} · ${(usado() / 1e9).toFixed(2)} GB${pausado() ? ` · ⏸️ PAUSADO: ${E.pausaMotivo}` : ""}${VOLATIL ? " · ⚠️ sin volumen /data: se pierde al reiniciar" : ""}`; }
   const arranqueTxt = () => !ON ? `🧾 RESCATE apagado (RESCATE=0 o sin clave de Helius)${REG_ON ? ` · el registro sí se guarda en ${DIR}/registro` : ""}`
     : `🧾 RESCATE dentro del server: curva de bonos y extras de ${A_CURVA === "todos" ? "todos" : A_CURVA} · piscina con cartera de ${A_PISCINA === "operados" ? "los operados (entera)" : A_PISCINA === "todos" ? `los operados (entera) y del resto los primeros ${PISCINA_MIN} min` : A_PISCINA}${ROTOS ? " · las cámaras cortadas se rehacen" : ""} · con lo que sobre de ${fmt(TOPE_MES)} créditos al mes para todo el server (hoy ≈${fmt(presupuestoHoy())}; tope ${fmt(TOPE_DIA)}/día) · ${HILOS} a la vez, ${RPS} llamadas/s · en ${DIR}${VOLATIL ? " (⚠️ NO es un volumen: se borra al reiniciar)" : ""} · cola ${cola.length} · registro ${REG_ON ? "en el disco" : "no"} · rutas /rescate ${CLAVE ? "con la clave del panel" : "SIN clave"}`;
 
@@ -312,5 +316,5 @@ export function crea(op = {}) {
   arranca();
   // al apagar: lo que estaba a medias vuelve a la cola (lo ya escrito no se pide otra vez) y se guarda todo
   const cierra = () => { if (parando) return; parando = true; for (const [, x] of enCurso) cola.push({ ...x.j, fases: x.fases, listo: Date.now() }); enCurso.clear(); sucioC = true; guarda(true); vuelca(true); for (const t of [t0, t1, t2, t3]) clearInterval(t); try { W && W.terminate(); } catch {} };
-  return { activo: ON, dir: DIR, linea, encola, atiende, resumen, saludTxt, arranqueTxt, gastoHoy, cierra, despacha, _estado: () => ({ cola, enCurso, E, IDX, BAJADOS }) };
+  return { activo: ON, dir: DIR, guarda: guardaFichero, guardadas: () => ({ n: guardadas, mb: +(guardadasB / 1e6).toFixed(1) }), linea, encola, atiende, resumen, saludTxt, arranqueTxt, gastoHoy, cierra, despacha, _estado: () => ({ cola, enCurso, E, IDX, BAJADOS }) };
 }
