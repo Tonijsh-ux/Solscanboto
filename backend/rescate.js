@@ -31,7 +31,7 @@ import fs from "fs"; import path from "path"; import zlib from "zlib"; import { 
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const CARPETAS = ["curva", "swaps", "rotos", "extras", "registro", "fichas", "leidas"];   // [20-dic] leidas: las curvas que el server YA leyó (al 75 % y al migrar), para no pagarlas otra vez
-const REL_OK = /^(curva|swaps|rotos|extras|registro|fichas)\/[A-Za-z0-9._-]{1,120}$/;
+const REL_OK = /^(curva|swaps|rotos|extras|registro|fichas|leidas)\/[A-Za-z0-9._-]{1,120}$/;   // [21-dic] + leidas (faltaba: no se podían bajar)
 const dia = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);   // el día en UTC (el presupuesto cuenta desde las 00:00 UTC = 2:00 en Madrid)
 const fmt = (n) => Math.round(n).toLocaleString("es-ES");
 const FIN = /^(ok|cortada|ya estaba|vacía|sin piscina)/;   // fases acabadas (no se repiten)
