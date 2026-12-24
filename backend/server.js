@@ -780,7 +780,7 @@ function antesRealVende(mint, o) { const c = S.camaras.get(mint) || CERRADAS.get
   REAL.encola("venta", rec, { curva: true, precioAhora: () => null }); }
 let ANTES = null; if (ANTES_ON) { try { P.antes = P.antes && P.antes.niveles ? P.antes : {}; ANTES = ANTESM.crea({ wsUrl: HELIUS_WS, rpcUrl: RPC, lector: CURVAM.crea({ rpcUrl: RPC, topeTx: numEnv("ANTES_CURVA_TOPE", 5000), porPagina: 500, lectores: 2, maxMs: 30000 }),
     ESTR, ESTRM, estado: P.antes, guarda: guardaLeida, log: (m) => console.log(m), camara: (m) => S.camaras.get(m) || CERRADAS.get(m) || null, valoraPiscina: antesValora, real: VIEJA ? null : { compra: antesRealCompra, vende: antesRealVende } }); console.log(`🕐 comprar en la curva, en papel: encendido (${ANTES.txt().split(" · ")[0]})`); } catch (e) { ANTES = null; console.log(`⚠️ «antes de migrar» no arranca (${e && e.message}): el server sigue sin ello`); } }
-setInterval(() => { try { if (ANTES) log(`[SOLANTESSALUD] ${ANTES.txt()}`); } catch (e) {} }, 10 * 60e3);
+setInterval(() => { try { if (ANTES) log(`[SOLANTESSALUD] ${ANTES.txt()}${ANTES.txtNv ? ANTES.txtNv() : ""}`); } catch (e) {} }, 10 * 60e3);
 const guardaP = () => { try { const tmp = ESTADO_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify({ ...P, ultimas: P.ultimas.slice(0, 300) })); fs.renameSync(tmp, ESTADO_FILE); } catch (e) { } };   // [12-oct] a .tmp y renombrar: con el disco lleno no se pierden las cuentas
 setInterval(guardaP, 60e3);
 
