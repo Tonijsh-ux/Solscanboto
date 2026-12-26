@@ -53,7 +53,7 @@ export function rasgos(filas, creacionBt, migBt, creador) {
 // ── el lector: una cola pequeña (como mucho LECTORES a la vez), páginas de POR_PAGINA transacciones, tope de transacciones y de tiempo ──
 export function crea(op = {}) {
   const log = op.log || console.log; const RPC = op.rpcUrl; const TOPE_TX = +(op.topeTx || 5000), POR_PAGINA = Math.min(1000, Math.max(100, +(op.porPagina || 500)));
-  const LECTORES = Math.max(1, +(op.lectores || 3)), MAX_MS = +(op.maxMs || 35000);
+  const LECTORES = Math.max(1, +(op.lectores || 3)), MAX_MS = +(op.maxMs || 35000), INICIO_N = Math.min(1000, Math.max(30, +(op.inicioN || 100)));
   const S = { pedidas: 0, ok: 0, fallos: 0, cortadas: 0, creditos: 0, ms: [], ultErr: null, enCola: 0, activas: 0 };
   const cola = [];
   const coste = (n) => Math.max(10, Math.ceil(n / 100) * 10);
@@ -79,7 +79,7 @@ export function crea(op = {}) {
     // [19-dic] LECTURA LIMPIA (d.limpia + d.pda): se pide por la CUENTA DE LA CURVA y solo lo que mueve el token (filters.tokenTransfer). Quita el ruido de los bots que tocan la curva sin operar
     //   (probado el 18-dic con 5 curvas cortadas: 28.635 → 1.513 transacciones, mismas normas). La hora de creación viene de la lectura normal (d.creacionBt).
     const limpia = !!(d.limpia && d.pda), dir = limpia ? d.pda : mint;
-    let token = null, sitio = null, creacionBt = null, n = 0, creditos = 0, cortada = false; const filas = [];
+    let token = null, sitio = null, creacionBt = null, n = 0, creditos = 0, cortada = false, parada = false; const filas = [];
     for (let pag = 0; pag < 100; pag++) {
       const opts = { transactionDetails: "full", encoding: "jsonParsed", maxSupportedTransactionVersion: 1, limit: POR_PAGINA, sortOrder: "asc", commitment: "finalized", filters: { status: "succeeded", blockTime: { gte: Math.floor(desde), lte: Math.ceil(tMig + 2) }, ...(limpia ? { tokenTransfer: { mint } } : {}) } };
       if (token) opts.paginationToken = token;
@@ -89,20 +89,36 @@ export function crea(op = {}) {
       n += data.length; token = r && r.paginationToken;
       if (!token || !data.length) break;
       if (n >= TOPE_TX) { cortada = true; break; }
+      if (d.corta && d.corta()) { cortada = true; parada = true; break; }   // [26-dic] otra lectura ya vale: esta se deja (no sigue gastando)
       if (Date.now() > hasta - 1500) { cortada = true; break; }
     }
     for (const x of filas) if ((d.firma && x.sig === d.firma) || (x.lado === -1 && x.sol > 20 && x.rs != null && x.rs < 1)) x.lado = 2;   // 2 = la migración (igual que el rescate)
     const ras = rasgos(filas, creacionBt, tMig, d.creador || null);
     if (!ras) return { estado: "sin compras", n, creditos, ms: Date.now() - t0, sitio };
-    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, sitio, creacionBt, limpia, filas: d.conFilas ? filas : undefined };   // [7-dic] conFilas: la estrategia «fino · medio · ancho» necesita las filas (normas y carteras)
+    return { estado: "ok", rasgos: ras, n, creditos, ms: Date.now() - t0, cortada, parada, sitio, creacionBt, limpia, filas: d.conFilas ? filas : undefined };   // [7-dic] conFilas: la estrategia «fino · medio · ancho» necesita las filas (normas y carteras)
   }
+  // [26-dic] EL PRINCIPIO DE LA CURVA (Tony: «¿por qué no mandamos las dos solicitudes a la vez?»): una sola página de INICIO_N (100) operaciones desde el principio.
+  //   Da la cuenta de la curva (para pedir la lectura «limpia» sin esperar a la normal), la hora de creación y quién firma la primera operación.
+  //   esCreacion: esa primera operación es la que crea la curva (su cuenta no tenía tokens «de antes») → quien la firma es el creador de verdad.
+  async function inicioYa(mint, d) {
+    const t0 = Date.now(), hasta = t0 + Math.min(MAX_MS, 15000); const tMig = Math.round(d.tMig);
+    const desde = (d.seg != null && !d.tope) ? tMig - d.seg - 600 : tMig - 3 * 86400;
+    const opts = { transactionDetails: "full", encoding: "jsonParsed", maxSupportedTransactionVersion: 1, limit: INICIO_N, sortOrder: "asc", commitment: "finalized", filters: { status: "succeeded", blockTime: { gte: Math.floor(desde), lte: Math.ceil(tMig + 2) } } };
+    const r = await llamada([mint, opts], hasta); const data = (r && r.data) || []; const creditos = coste(data.length); S.creditos += creditos;
+    if (!data.length) return { estado: "vacía", creditos, ms: Date.now() - t0 };
+    const sitio = sitioCurva(data, mint); const f0 = sitio ? decodifica(data[0], mint, sitio, "curva") : null;
+    return { estado: sitio ? "ok" : "sin curva", sitio, creacionBt: data[0].blockTime ?? null, w0: f0 ? f0.w : null, esCreacion: !!(f0 && f0.tok == null && f0.rt != null && f0.rt > 0), creditos, ms: Date.now() - t0 };
+  }
+  function inicio(mint, d) { return inicioYa(mint, d).catch(e => ({ estado: "error", err: (e && e.message || String(e)).slice(0, 140), creditos: 0 })); }
   function bombea() {
     while (S.activas < LECTORES && cola.length) { const it = cola.shift(); S.enCola = cola.length; S.activas++;
-      leeYa(it.mint, it.d).then(r => { if (r.estado === "ok") { S.ok++; if (r.cortada) S.cortadas++; } else S.fallos++; S.ms.push(r.ms); if (S.ms.length > 300) S.ms.shift(); it.ok(r); })
+      leeYa(it.mint, it.d).then(r => { if (r.estado === "ok") { S.ok++; if (r.cortada && !r.parada) S.cortadas++; if (r.parada) S.paradas = (S.paradas || 0) + 1; } else S.fallos++; S.ms.push(r.ms); if (S.ms.length > 300) S.ms.shift(); it.ok(r); })
         .catch(e => { S.fallos++; S.ultErr = (e && e.message || String(e)).slice(0, 140); it.ok({ estado: "error", err: S.ultErr }); })
         .finally(() => { S.activas--; bombea(); }); }
   }
-  function lee(mint, d) { S.pedidas++; return new Promise(ok => { cola.push({ mint, d, ok }); S.enCola = cola.length; bombea(); }); }
-  function resumen() { const ms = S.ms.slice().sort((a, b) => a - b); return { pedidas: S.pedidas, ok: S.ok, fallos: S.fallos, cortadas: S.cortadas, creditos: S.creditos, msMed: ms.length ? ms[Math.floor(ms.length / 2)] : null, msP90: ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * 0.9))] : null, enCola: S.enCola, activas: S.activas, ultErr: S.ultErr }; }
-  return { lee, resumen };
+  // [26-dic] d.yaMismo: no espera en la cola (para la lectura «limpia» que va a la vez que la normal: es corta y no debe quedarse detrás de las largas)
+  function lee(mint, d) { S.pedidas++; if (d && d.yaMismo) return leeYa(mint, d).then(r => { if (r.estado === "ok") { S.ok++; if (r.cortada) S.cortadas++; } else S.fallos++; return r; }).catch(e => { S.fallos++; S.ultErr = (e && e.message || String(e)).slice(0, 140); return { estado: "error", err: S.ultErr }; });
+    return new Promise(ok => { cola.push({ mint, d, ok }); S.enCola = cola.length; bombea(); }); }
+  function resumen() { const ms = S.ms.slice().sort((a, b) => a - b); return { pedidas: S.pedidas, ok: S.ok, fallos: S.fallos, cortadas: S.cortadas, paradas: S.paradas || 0, creditos: S.creditos, msMed: ms.length ? ms[Math.floor(ms.length / 2)] : null, msP90: ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * 0.9))] : null, enCola: S.enCola, activas: S.activas, ultErr: S.ultErr }; }
+  return { lee, inicio, resumen };
 }
