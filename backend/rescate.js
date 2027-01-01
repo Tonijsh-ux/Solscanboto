@@ -132,7 +132,12 @@ export function crea(op = {}) {
   const hoyE = () => { const d = dia(); return E.dias[d] || (E.dias[d] = { creditos: 0, fichas: 0, curva: 0, piscina: 0, extras: 0, errores: 0, porFase: {} }); };
   const gastoHoy = () => (E.dias[dia()] || {}).creditos || 0;
   // lo que gasta al día el server en vivo (WebSocket + llamadas), medido; con menos de 2 h encendido, lo último que se midió (o 230.000)
-  const vivo = () => { try { const v = op.gastoVivoDia && op.gastoVivoDia(); if (v && v.horas >= 2 && v.dia > 0) { if (Math.abs((E.vivoDia || 0) - v.dia) > 2000) { E.vivoDia = Math.round(v.dia); sucioE = true; } return v.dia; } } catch {} return E.vivoDia || 230000; };
+  // [1-ene] además se guarda lo más alto medido cada día (con ≥6 h encendido) y se usa el mayor de los 3 últimos días: tras un reinicio o de madrugada el gasto en vivo
+  //   se medía bajo, el tope del rescate salía alto, el rescate lo gastaba entero en los primeros minutos del día y luego el gasto en vivo subía (el 31-dic: 195.000 del rescate + 231.000 en vivo = 425.000 en un día de 312.500)
+  const vivoAlto = () => { let m = 0; const dd = E.vivoDias || {}, ks = Object.keys(dd).sort().slice(-3); for (const k of ks) if (dd[k] > m) m = dd[k]; return m; };
+  const vivo = () => { try { const v = op.gastoVivoDia && op.gastoVivoDia(); if (v && v.horas >= 2 && v.dia > 0) { if (Math.abs((E.vivoDia || 0) - v.dia) > 2000) { E.vivoDia = Math.round(v.dia); sucioE = true; }
+      if (v.horas >= 6) { const dd = E.vivoDias || (E.vivoDias = {}), d = dia(); if (!(dd[d] >= v.dia)) { if (!dd[d] || v.dia - dd[d] > 2000) sucioE = true; dd[d] = Math.round(v.dia); const ks = Object.keys(dd).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 5))) delete dd[k]; } }
+      return Math.max(v.dia, vivoAlto()); } } catch {} return Math.max(E.vivoDia || 230000, vivoAlto()); };
   const presupuestoHoy = () => Math.max(0, Math.min(TOPE_DIA, Math.round(TOPE_MES / 30.4 - vivo())));
   let guardando = false, ultGuardaC = 0;
   const guarda = (sync = false) => {   // el estado (pequeño) y la cola (con los trabajos en marcha dentro, por si el server se cae a medias)
